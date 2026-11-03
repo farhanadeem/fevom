@@ -1,0 +1,9 @@
+{
+  "method": "serial.set",
+  "params": {
+    "ports": []
+  },
+  "result": {
+    "ports": []
+  }
+}

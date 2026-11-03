@@ -15,6 +15,9 @@ usage: fevvm --kernel IMAGE [options]
   --disk PATH[,ro|,swap]  raw disk image; repeat for /dev/vda, /dev/vdb, ...
                        swap: a disk the guest swaps on, outside the data
                        disk's free-space check and its held writes
+  --pmem PATH          a read-only image the guest maps directly (virtio-pmem),
+                       and a read-only --disk in this place as well, for a
+                       guest without the driver or a VM with no room for it
   --disk-sync MODE     what a guest flush does on the host: fsync (to the
                        filesystem; lost on power failure), barrier (ordered
                        on the drive), full (on the drive), or paced (the
@@ -70,6 +73,22 @@ pub struct DiskConfig {
     pub path: PathBuf,
     pub read_only: bool,
     pub swap: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PmemConfig {
+    pub path: PathBuf,
+    pub disk_index: usize,
+}
+
+impl PmemConfig {
+    pub fn as_disk(&self) -> DiskConfig {
+        DiskConfig {
+            path: self.path.clone(),
+            read_only: true,
+            swap: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +189,7 @@ pub struct Config {
     pub cpus: u32,
     pub mem_mib: u64,
     pub disks: Vec<DiskConfig>,
+    pub pmem: Option<PmemConfig>,
     pub disk_sync: SyncMode,
     pub shares: Vec<ShareConfig>,
     pub rosetta: bool,
@@ -209,6 +229,7 @@ impl Config {
             cpus: 2,
             mem_mib: 1024,
             disks: Vec::new(),
+            pmem: None,
             disk_sync: SyncMode::default(),
             shares: Vec::new(),
             rosetta: false,
@@ -275,6 +296,16 @@ impl Config {
                         swap,
                     });
                 }
+                "--pmem" => {
+                    let v = value("--pmem")?;
+                    if v.is_empty() || cfg.pmem.is_some() {
+                        return bad("--pmem takes one path, once");
+                    }
+                    cfg.pmem = Some(PmemConfig {
+                        path: v.into(),
+                        disk_index: cfg.disks.len(),
+                    });
+                }
                 "--disk-sync" => cfg.disk_sync = sync_mode("--disk-sync", &value("--disk-sync")?)?,
                 "--rosetta" => cfg.rosetta = true,
                 "--rosetta-optional" => {
@@ -332,6 +363,7 @@ impl Config {
             (Some(k), None) => k,
             (None, Some(_))
                 if !cfg.disks.is_empty()
+                    || cfg.pmem.is_some()
                     || cfg.net.is_some()
                     || cfg.vsock_dir.is_some()
                     || !cfg.shares.is_empty()
@@ -550,6 +582,31 @@ mod tests {
         assert_eq!(c.net, Some("/tmp/n.sock".into()));
         assert_eq!(c.vsock_dir, Some("/tmp/v".into()));
         assert_eq!(c.vsock_ports, vec![1024, 22]);
+    }
+
+    #[test]
+    fn a_pmem_image_keeps_its_place_among_the_disks() {
+        let c = parse(&[
+            "--kernel",
+            "k",
+            "--disk",
+            "data.img",
+            "--pmem",
+            "system.img",
+            "--disk",
+            "swap.img,swap",
+        ])
+        .unwrap();
+        let p = c.pmem.unwrap();
+        assert_eq!((p.path, p.disk_index), ("system.img".into(), 1));
+        assert_eq!(c.disks.len(), 2);
+        for args in [
+            &["--kernel", "k", "--pmem", "a", "--pmem", "b"][..],
+            &["--kernel", "k", "--pmem", ""],
+            &["--flat", "f", "--pmem", "a"],
+        ] {
+            assert!(matches!(parse(args), Err(ParseError::Bad(_))), "{args:?}");
+        }
     }
 
     #[test]

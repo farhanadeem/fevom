@@ -77,9 +77,9 @@ type Clock interface {
 }
 
 type Memory interface {
-	IdleCache() (idle, own, live uint64, err error)
+	IdleCache(busy bool) (idle, own, live uint64, err error)
 	MemoryPressure() (float64, error)
-	ReclaimIdle(n uint64) error
+	ReclaimIdle(n uint64, busy bool) error
 	CompactMemory() error
 	Unreportable() (uint64, error)
 	SetReportingOrder(order int) (was int, err error)
@@ -146,17 +146,19 @@ func (Unimplemented) StorageBudget(api.BudgetParams) (*api.Budget, error) {
 func (Unimplemented) ExecStart(api.ExecStartParams, func(api.ExecExit)) (*api.ExecStarted, error) {
 	return nil, ErrNotImplemented
 }
-func (Unimplemented) ExecResize(uint64, int, int) error          { return ErrNotImplemented }
-func (Unimplemented) ExecSignal(uint64, int) error               { return ErrNotImplemented }
-func (Unimplemented) ExecClose(uint64) error                     { return ErrNotImplemented }
-func (Unimplemented) WallClock() (int64, error)                  { return 0, ErrNotImplemented }
-func (Unimplemented) SetWallClock(int64) error                   { return ErrNotImplemented }
-func (Unimplemented) IdleCache() (uint64, uint64, uint64, error) { return 0, 0, 0, ErrNotImplemented }
-func (Unimplemented) MemoryPressure() (float64, error)           { return 0, ErrNotImplemented }
-func (Unimplemented) ReclaimIdle(uint64) error                   { return ErrNotImplemented }
-func (Unimplemented) CompactMemory() error                       { return ErrNotImplemented }
-func (Unimplemented) Unreportable() (uint64, error)              { return 0, ErrNotImplemented }
-func (Unimplemented) SetReportingOrder(int) (int, error)         { return 0, ErrNotImplemented }
+func (Unimplemented) ExecResize(uint64, int, int) error { return ErrNotImplemented }
+func (Unimplemented) ExecSignal(uint64, int) error      { return ErrNotImplemented }
+func (Unimplemented) ExecClose(uint64) error            { return ErrNotImplemented }
+func (Unimplemented) WallClock() (int64, error)         { return 0, ErrNotImplemented }
+func (Unimplemented) SetWallClock(int64) error          { return ErrNotImplemented }
+func (Unimplemented) IdleCache(bool) (uint64, uint64, uint64, error) {
+	return 0, 0, 0, ErrNotImplemented
+}
+func (Unimplemented) MemoryPressure() (float64, error)   { return 0, ErrNotImplemented }
+func (Unimplemented) ReclaimIdle(uint64, bool) error     { return ErrNotImplemented }
+func (Unimplemented) CompactMemory() error               { return ErrNotImplemented }
+func (Unimplemented) Unreportable() (uint64, error)      { return 0, ErrNotImplemented }
+func (Unimplemented) SetReportingOrder(int) (int, error) { return 0, ErrNotImplemented }
 func (Unimplemented) RunningCache() ([]RunningCache, error) {
 	return nil, ErrNotImplemented
 }
@@ -795,6 +797,9 @@ func (s *Server) handle(ctx context.Context, c *jsonrpc.Conn, st *connState, met
 		return r, err
 	}
 	if r, done, err := s.handleDebug(method, params); done {
+		return r, err
+	}
+	if r, done, err := s.handleUSB(ctx, c, method, params); done {
 		return r, err
 	}
 	if r, done, err := s.handleMachineOps(ctx, c, method, params, st); done {

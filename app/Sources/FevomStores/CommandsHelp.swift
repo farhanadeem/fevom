@@ -33,6 +33,8 @@ public enum CommandsHelp {
             Entry(action: "List published ports", command: "fev ports"),
         ]),
         Group(title: "Images and volumes", entries: [
+            Entry(action: "Copy Docker data from another engine", command: "fev docker migrate"),
+            Entry(action: "List the other engines found", command: "fev docker migrate --list"),
             Entry(action: "Remove dangling images", command: "docker image prune"),
             Entry(action: "Create a volume", command: "docker volume create NAME"),
             Entry(action: "Remove a volume", command: "docker volume rm NAME"),
@@ -98,6 +100,7 @@ public struct AppPreferences {
     static let statusItemKey = "dev.fevom.showStatusItem"
     static let logLinesKey = "dev.fevom.logs.lines"
     static let logMiBKey = "dev.fevom.logs.mib"
+    static let helperAskedKey = "dev.fevom.adminHelper.askedBuild"
 
     public var showStatusItem: Bool {
         get { defaults.object(forKey: Self.statusItemKey) as? Bool ?? true }
@@ -112,6 +115,15 @@ public struct AppPreferences {
     public var logMiB: Int {
         get { Self.clamp(defaults.object(forKey: Self.logMiBKey) as? Int ?? (LogBuffer.defaultByteCapacity >> 20), 8, 1024) }
         nonmutating set { defaults.set(Self.clamp(newValue, 8, 1024), forKey: Self.logMiBKey) }
+    }
+
+    public var helperAskedBuild: String? {
+        get { defaults.string(forKey: Self.helperAskedKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.helperAskedKey) }
+    }
+
+    public func shouldAskHelperUpdate(outdated: Bool, build: String, onboarding: Bool) -> Bool {
+        outdated && !onboarding && helperAskedBuild != build
     }
 
     static func clamp(_ v: Int, _ lo: Int, _ hi: Int) -> Int { min(max(v, lo), hi) }

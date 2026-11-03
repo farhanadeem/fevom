@@ -50,6 +50,24 @@ func (t Tool) Apply6(build func(Tables) string) error {
 	return nil
 }
 
+func (t Tool) Restore(script string) error {
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	if out, err := t.Run([]byte(script), "/usr/sbin/iptables-restore", "--noflush"); err != nil {
+		return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
+func (t Tool) Restore6(script string) error {
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	if out, err := t.Run([]byte(script), "/usr/sbin/ip6tables-restore", "--noflush"); err != nil {
+		return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
 func (t Tool) Run(stdin []byte, path string, args ...string) ([]byte, error) {
 	if t.Root == "" || t.Reaper == nil {
 		return nil, fmt.Errorf("no firewall tool")

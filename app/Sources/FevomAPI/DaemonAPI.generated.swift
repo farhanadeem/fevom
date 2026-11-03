@@ -3933,6 +3933,335 @@ extension DaemonAPI {
 }
 
 extension DaemonAPI {
+    public struct MigrateItem: DaemonType {
+        public var kind: String
+        public var name: String
+        public var action: String
+        public var reason: String
+        public var bytes: Int64
+        public var ms: Int64
+
+        public init(kind: String = "", name: String = "", action: String = "", reason: String = "", bytes: Int64 = 0, ms: Int64 = 0) {
+            self.kind = kind
+            self.name = name
+            self.action = action
+            self.reason = reason
+            self.bytes = bytes
+            self.ms = ms
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case kind = "kind"
+            case name = "name"
+            case action = "action"
+            case reason = "reason"
+            case bytes = "bytes"
+            case ms = "ms"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+            self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            self.action = try c.decodeIfPresent(String.self, forKey: .action) ?? ""
+            self.reason = try c.decodeIfPresent(String.self, forKey: .reason) ?? ""
+            self.bytes = try c.decodeIfPresent(Int64.self, forKey: .bytes) ?? 0
+            self.ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.kind, forKey: .kind)
+            try c.encode(self.name, forKey: .name)
+            try c.encode(self.action, forKey: .action)
+            if self.reason != "" { try c.encode(self.reason, forKey: .reason) }
+            if self.bytes != 0 { try c.encode(self.bytes, forKey: .bytes) }
+            if self.ms != 0 { try c.encode(self.ms, forKey: .ms) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct MigrateParams: DaemonType {
+        public var source: String
+        public var kinds: [String]
+        public var only: [String]
+        public var all: Bool
+        public var force: Bool
+        public var start: Bool
+        public var noPause: Bool
+        public var dryRun: Bool
+
+        public init(source: String = "", kinds: [String] = [], only: [String] = [], all: Bool = false, force: Bool = false, start: Bool = false, noPause: Bool = false, dryRun: Bool = false) {
+            self.source = source
+            self.kinds = kinds
+            self.only = only
+            self.all = all
+            self.force = force
+            self.start = start
+            self.noPause = noPause
+            self.dryRun = dryRun
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case source = "source"
+            case kinds = "kinds"
+            case only = "only"
+            case all = "all"
+            case force = "force"
+            case start = "start"
+            case noPause = "no_pause"
+            case dryRun = "dry_run"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.source = try c.decodeIfPresent(String.self, forKey: .source) ?? ""
+            self.kinds = try c.decodeIfPresent([String].self, forKey: .kinds) ?? []
+            self.only = try c.decodeIfPresent([String].self, forKey: .only) ?? []
+            self.all = try c.decodeIfPresent(Bool.self, forKey: .all) ?? false
+            self.force = try c.decodeIfPresent(Bool.self, forKey: .force) ?? false
+            self.start = try c.decodeIfPresent(Bool.self, forKey: .start) ?? false
+            self.noPause = try c.decodeIfPresent(Bool.self, forKey: .noPause) ?? false
+            self.dryRun = try c.decodeIfPresent(Bool.self, forKey: .dryRun) ?? false
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.source, forKey: .source)
+            if !self.kinds.isEmpty { try c.encode(self.kinds, forKey: .kinds) }
+            if !self.only.isEmpty { try c.encode(self.only, forKey: .only) }
+            if self.all != false { try c.encode(self.all, forKey: .all) }
+            if self.force != false { try c.encode(self.force, forKey: .force) }
+            if self.start != false { try c.encode(self.start, forKey: .start) }
+            if self.noPause != false { try c.encode(self.noPause, forKey: .noPause) }
+            if self.dryRun != false { try c.encode(self.dryRun, forKey: .dryRun) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct MigrateResult: DaemonType {
+        public var source: MigrateSource
+        public var items: [MigrateItem]
+        public var copied: Int
+        public var present: Int
+        public var skipped: Int
+        public var failed: Int
+        public var running: [String]
+        public var started: [String]
+        public var notStarted: [MigrateItem]
+        public var warnings: [String]
+        public var sourceStarted: Bool
+        public var dryRun: Bool
+
+        public init(source: MigrateSource = MigrateSource(), items: [MigrateItem] = [], copied: Int = 0, present: Int = 0, skipped: Int = 0, failed: Int = 0, running: [String] = [], started: [String] = [], notStarted: [MigrateItem] = [], warnings: [String] = [], sourceStarted: Bool = false, dryRun: Bool = false) {
+            self.source = source
+            self.items = items
+            self.copied = copied
+            self.present = present
+            self.skipped = skipped
+            self.failed = failed
+            self.running = running
+            self.started = started
+            self.notStarted = notStarted
+            self.warnings = warnings
+            self.sourceStarted = sourceStarted
+            self.dryRun = dryRun
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case source = "source"
+            case items = "items"
+            case copied = "copied"
+            case present = "present"
+            case skipped = "skipped"
+            case failed = "failed"
+            case running = "running"
+            case started = "started"
+            case notStarted = "not_started"
+            case warnings = "warnings"
+            case sourceStarted = "source_started"
+            case dryRun = "dry_run"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.source = try c.decodeIfPresent(MigrateSource.self, forKey: .source) ?? MigrateSource()
+            self.items = try c.decodeIfPresent([MigrateItem].self, forKey: .items) ?? []
+            self.copied = try c.decodeIfPresent(Int.self, forKey: .copied) ?? 0
+            self.present = try c.decodeIfPresent(Int.self, forKey: .present) ?? 0
+            self.skipped = try c.decodeIfPresent(Int.self, forKey: .skipped) ?? 0
+            self.failed = try c.decodeIfPresent(Int.self, forKey: .failed) ?? 0
+            self.running = try c.decodeIfPresent([String].self, forKey: .running) ?? []
+            self.started = try c.decodeIfPresent([String].self, forKey: .started) ?? []
+            self.notStarted = try c.decodeIfPresent([MigrateItem].self, forKey: .notStarted) ?? []
+            self.warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+            self.sourceStarted = try c.decodeIfPresent(Bool.self, forKey: .sourceStarted) ?? false
+            self.dryRun = try c.decodeIfPresent(Bool.self, forKey: .dryRun) ?? false
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.source, forKey: .source)
+            try c.encode(self.items, forKey: .items)
+            try c.encode(self.copied, forKey: .copied)
+            try c.encode(self.present, forKey: .present)
+            try c.encode(self.skipped, forKey: .skipped)
+            try c.encode(self.failed, forKey: .failed)
+            if !self.running.isEmpty { try c.encode(self.running, forKey: .running) }
+            if !self.started.isEmpty { try c.encode(self.started, forKey: .started) }
+            if !self.notStarted.isEmpty { try c.encode(self.notStarted, forKey: .notStarted) }
+            if !self.warnings.isEmpty { try c.encode(self.warnings, forKey: .warnings) }
+            if self.sourceStarted != false { try c.encode(self.sourceStarted, forKey: .sourceStarted) }
+            if self.dryRun != false { try c.encode(self.dryRun, forKey: .dryRun) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct MigrateSource: DaemonType {
+        public var id: String
+        public var socket: String
+        public var found: [String]
+        public var state: String
+        public var kind: String
+        public var canStart: Bool
+        public var name: String
+        public var operatingSystem: String
+        public var version: String
+        public var architecture: String
+        public var containers: Int
+        public var images: Int
+        public var volumes: Int
+        public var networks: Int
+        public var error: String
+
+        public init(id: String = "", socket: String = "", found: [String] = [], state: String = "", kind: String = "", canStart: Bool = false, name: String = "", operatingSystem: String = "", version: String = "", architecture: String = "", containers: Int = 0, images: Int = 0, volumes: Int = 0, networks: Int = 0, error: String = "") {
+            self.id = id
+            self.socket = socket
+            self.found = found
+            self.state = state
+            self.kind = kind
+            self.canStart = canStart
+            self.name = name
+            self.operatingSystem = operatingSystem
+            self.version = version
+            self.architecture = architecture
+            self.containers = containers
+            self.images = images
+            self.volumes = volumes
+            self.networks = networks
+            self.error = error
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case socket = "socket"
+            case found = "found"
+            case state = "state"
+            case kind = "kind"
+            case canStart = "can_start"
+            case name = "name"
+            case operatingSystem = "operating_system"
+            case version = "version"
+            case architecture = "architecture"
+            case containers = "containers"
+            case images = "images"
+            case volumes = "volumes"
+            case networks = "networks"
+            case error = "error"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            self.socket = try c.decodeIfPresent(String.self, forKey: .socket) ?? ""
+            self.found = try c.decodeIfPresent([String].self, forKey: .found) ?? []
+            self.state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+            self.canStart = try c.decodeIfPresent(Bool.self, forKey: .canStart) ?? false
+            self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            self.operatingSystem = try c.decodeIfPresent(String.self, forKey: .operatingSystem) ?? ""
+            self.version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
+            self.architecture = try c.decodeIfPresent(String.self, forKey: .architecture) ?? ""
+            self.containers = try c.decodeIfPresent(Int.self, forKey: .containers) ?? 0
+            self.images = try c.decodeIfPresent(Int.self, forKey: .images) ?? 0
+            self.volumes = try c.decodeIfPresent(Int.self, forKey: .volumes) ?? 0
+            self.networks = try c.decodeIfPresent(Int.self, forKey: .networks) ?? 0
+            self.error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            if self.id != "" { try c.encode(self.id, forKey: .id) }
+            try c.encode(self.socket, forKey: .socket)
+            try c.encode(self.found, forKey: .found)
+            try c.encode(self.state, forKey: .state)
+            try c.encode(self.kind, forKey: .kind)
+            if self.canStart != false { try c.encode(self.canStart, forKey: .canStart) }
+            if self.name != "" { try c.encode(self.name, forKey: .name) }
+            if self.operatingSystem != "" { try c.encode(self.operatingSystem, forKey: .operatingSystem) }
+            if self.version != "" { try c.encode(self.version, forKey: .version) }
+            if self.architecture != "" { try c.encode(self.architecture, forKey: .architecture) }
+            try c.encode(self.containers, forKey: .containers)
+            try c.encode(self.images, forKey: .images)
+            try c.encode(self.volumes, forKey: .volumes)
+            try c.encode(self.networks, forKey: .networks)
+            if self.error != "" { try c.encode(self.error, forKey: .error) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct MigrateSourceParams: DaemonType {
+        public var source: String
+
+        public init(source: String = "") {
+            self.source = source
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case source = "source"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.source = try c.decodeIfPresent(String.self, forKey: .source) ?? ""
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.source, forKey: .source)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct MigrateSources: DaemonType {
+        public var sources: [MigrateSource]
+
+        public init(sources: [MigrateSource] = []) {
+            self.sources = sources
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case sources = "sources"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.sources = try c.decodeIfPresent([MigrateSource].self, forKey: .sources) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.sources, forKey: .sources)
+        }
+    }
+}
+
+extension DaemonAPI {
     public struct NetworkStatus: DaemonType {
         public var subnet: String
         public var subnet6: String
@@ -4021,12 +4350,13 @@ extension DaemonAPI {
         public var doneBytes: Int64
         public var totalBytes: Int64
         public var note: String
+        public var item: JSONValue
         public var started: String
         public var ended: String
         public var error: String
         public var result: JSONValue
 
-        public init(id: String = "", method: String = "", target: String = "", state: String = "", phase: String = "", doneBytes: Int64 = 0, totalBytes: Int64 = 0, note: String = "", started: String = "", ended: String = "", error: String = "", result: JSONValue = .null) {
+        public init(id: String = "", method: String = "", target: String = "", state: String = "", phase: String = "", doneBytes: Int64 = 0, totalBytes: Int64 = 0, note: String = "", item: JSONValue = .null, started: String = "", ended: String = "", error: String = "", result: JSONValue = .null) {
             self.id = id
             self.method = method
             self.target = target
@@ -4035,6 +4365,7 @@ extension DaemonAPI {
             self.doneBytes = doneBytes
             self.totalBytes = totalBytes
             self.note = note
+            self.item = item
             self.started = started
             self.ended = ended
             self.error = error
@@ -4050,6 +4381,7 @@ extension DaemonAPI {
             case doneBytes = "done_bytes"
             case totalBytes = "total_bytes"
             case note = "note"
+            case item = "item"
             case started = "started"
             case ended = "ended"
             case error = "error"
@@ -4066,6 +4398,7 @@ extension DaemonAPI {
             self.doneBytes = try c.decodeIfPresent(Int64.self, forKey: .doneBytes) ?? 0
             self.totalBytes = try c.decodeIfPresent(Int64.self, forKey: .totalBytes) ?? 0
             self.note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+            self.item = try c.decodeIfPresent(JSONValue.self, forKey: .item) ?? .null
             self.started = try c.decodeIfPresent(String.self, forKey: .started) ?? ""
             self.ended = try c.decodeIfPresent(String.self, forKey: .ended) ?? ""
             self.error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
@@ -4082,6 +4415,7 @@ extension DaemonAPI {
             if self.doneBytes != 0 { try c.encode(self.doneBytes, forKey: .doneBytes) }
             if self.totalBytes != 0 { try c.encode(self.totalBytes, forKey: .totalBytes) }
             if self.note != "" { try c.encode(self.note, forKey: .note) }
+            if self.item != .null { try c.encode(self.item, forKey: .item) }
             try c.encode(self.started, forKey: .started)
             if self.ended != "" { try c.encode(self.ended, forKey: .ended) }
             if self.error != "" { try c.encode(self.error, forKey: .error) }
@@ -4691,6 +5025,64 @@ extension DaemonAPI {
             if !self.volumes.isEmpty { try c.encode(self.volumes, forKey: .volumes) }
             if !self.machines.isEmpty { try c.encode(self.machines, forKey: .machines) }
             if self.docker != false { try c.encode(self.docker, forKey: .docker) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct SerialList: DaemonType {
+        public var devices: [SerialPort]
+
+        public init(devices: [SerialPort] = []) {
+            self.devices = devices
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case devices = "devices"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.devices = try c.decodeIfPresent([SerialPort].self, forKey: .devices) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.devices, forKey: .devices)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct SerialPort: DaemonType {
+        public var name: String
+        public var path: String
+        public var kind: String
+
+        public init(name: String = "", path: String = "", kind: String = "") {
+            self.name = name
+            self.path = path
+            self.kind = kind
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case name = "name"
+            case path = "path"
+            case kind = "kind"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            self.path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.name, forKey: .name)
+            try c.encode(self.path, forKey: .path)
+            try c.encode(self.kind, forKey: .kind)
         }
     }
 }
@@ -5646,6 +6038,403 @@ extension DaemonAPI {
 }
 
 extension DaemonAPI {
+    public struct USBAttachParams: DaemonType {
+        public var id: String
+        public var machine: String
+        public var remember: Bool
+        public var confirm: Bool
+
+        public init(id: String = "", machine: String = "", remember: Bool = false, confirm: Bool = false) {
+            self.id = id
+            self.machine = machine
+            self.remember = remember
+            self.confirm = confirm
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case machine = "machine"
+            case remember = "remember"
+            case confirm = "confirm"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            self.machine = try c.decodeIfPresent(String.self, forKey: .machine) ?? ""
+            self.remember = try c.decodeIfPresent(Bool.self, forKey: .remember) ?? false
+            self.confirm = try c.decodeIfPresent(Bool.self, forKey: .confirm) ?? false
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.id, forKey: .id)
+            if self.machine != "" { try c.encode(self.machine, forKey: .machine) }
+            if self.remember != false { try c.encode(self.remember, forKey: .remember) }
+            if self.confirm != false { try c.encode(self.confirm, forKey: .confirm) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBChanged: DaemonType {
+        public var subscription: UInt64
+        public var devices: [USBDevice]
+        public var ports: [USBPort]
+
+        public init(subscription: UInt64 = 0, devices: [USBDevice] = [], ports: [USBPort] = []) {
+            self.subscription = subscription
+            self.devices = devices
+            self.ports = ports
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case subscription = "subscription"
+            case devices = "devices"
+            case ports = "ports"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.subscription = try c.decodeIfPresent(UInt64.self, forKey: .subscription) ?? 0
+            self.devices = try c.decodeIfPresent([USBDevice].self, forKey: .devices) ?? []
+            self.ports = try c.decodeIfPresent([USBPort].self, forKey: .ports) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.subscription, forKey: .subscription)
+            try c.encode(self.devices, forKey: .devices)
+            try c.encode(self.ports, forKey: .ports)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBDetachParams: DaemonType {
+        public var id: String
+        public var forget: Bool
+
+        public init(id: String = "", forget: Bool = false) {
+            self.id = id
+            self.forget = forget
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case forget = "forget"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            self.forget = try c.decodeIfPresent(Bool.self, forKey: .forget) ?? false
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.id, forKey: .id)
+            if self.forget != false { try c.encode(self.forget, forKey: .forget) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBDevice: DaemonType {
+        public var id: String
+        public var vendor: UInt16
+        public var product: UInt16
+        public var vendorName: String
+        public var productName: String
+        public var serial: String
+        public var speed: String
+        public var `class`: UInt8
+        public var subClass: UInt8
+        public var `protocol`: UInt8
+        public var bus: Int
+        public var address: Int
+        public var bcdDevice: UInt16
+        public var configurations: Int
+        public var interfaces: [USBInterface]
+        public var state: String
+        public var builtIn: Bool
+        public var serialPorts: [String]
+        public var fido: Bool
+        public var port: Int
+        public var machine: String
+        public var busID: String
+        public var drivers: [String]
+        public var nodes: [String]
+        public var netdevs: [String]
+        public var remembered: Bool
+        public var error: String
+
+        public init(id: String = "", vendor: UInt16 = 0, product: UInt16 = 0, vendorName: String = "", productName: String = "", serial: String = "", speed: String = "", `class`: UInt8 = 0, subClass: UInt8 = 0, `protocol`: UInt8 = 0, bus: Int = 0, address: Int = 0, bcdDevice: UInt16 = 0, configurations: Int = 0, interfaces: [USBInterface] = [], state: String = "", builtIn: Bool = false, serialPorts: [String] = [], fido: Bool = false, port: Int = 0, machine: String = "", busID: String = "", drivers: [String] = [], nodes: [String] = [], netdevs: [String] = [], remembered: Bool = false, error: String = "") {
+            self.id = id
+            self.vendor = vendor
+            self.product = product
+            self.vendorName = vendorName
+            self.productName = productName
+            self.serial = serial
+            self.speed = speed
+            self.class = `class`
+            self.subClass = subClass
+            self.protocol = `protocol`
+            self.bus = bus
+            self.address = address
+            self.bcdDevice = bcdDevice
+            self.configurations = configurations
+            self.interfaces = interfaces
+            self.state = state
+            self.builtIn = builtIn
+            self.serialPorts = serialPorts
+            self.fido = fido
+            self.port = port
+            self.machine = machine
+            self.busID = busID
+            self.drivers = drivers
+            self.nodes = nodes
+            self.netdevs = netdevs
+            self.remembered = remembered
+            self.error = error
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case vendor = "vendor"
+            case product = "product"
+            case vendorName = "vendor_name"
+            case productName = "product_name"
+            case serial = "serial"
+            case speed = "speed"
+            case `class` = "class"
+            case subClass = "subclass"
+            case `protocol` = "protocol"
+            case bus = "bus"
+            case address = "address"
+            case bcdDevice = "bcd_device"
+            case configurations = "configurations"
+            case interfaces = "interfaces"
+            case state = "state"
+            case builtIn = "built_in"
+            case serialPorts = "serial_ports"
+            case fido = "fido"
+            case port = "port"
+            case machine = "machine"
+            case busID = "busid"
+            case drivers = "drivers"
+            case nodes = "nodes"
+            case netdevs = "netdevs"
+            case remembered = "remembered"
+            case error = "error"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            self.vendor = try c.decodeIfPresent(UInt16.self, forKey: .vendor) ?? 0
+            self.product = try c.decodeIfPresent(UInt16.self, forKey: .product) ?? 0
+            self.vendorName = try c.decodeIfPresent(String.self, forKey: .vendorName) ?? ""
+            self.productName = try c.decodeIfPresent(String.self, forKey: .productName) ?? ""
+            self.serial = try c.decodeIfPresent(String.self, forKey: .serial) ?? ""
+            self.speed = try c.decodeIfPresent(String.self, forKey: .speed) ?? ""
+            self.class = try c.decodeIfPresent(UInt8.self, forKey: .class) ?? 0
+            self.subClass = try c.decodeIfPresent(UInt8.self, forKey: .subClass) ?? 0
+            self.protocol = try c.decodeIfPresent(UInt8.self, forKey: .protocol) ?? 0
+            self.bus = try c.decodeIfPresent(Int.self, forKey: .bus) ?? 0
+            self.address = try c.decodeIfPresent(Int.self, forKey: .address) ?? 0
+            self.bcdDevice = try c.decodeIfPresent(UInt16.self, forKey: .bcdDevice) ?? 0
+            self.configurations = try c.decodeIfPresent(Int.self, forKey: .configurations) ?? 0
+            self.interfaces = try c.decodeIfPresent([USBInterface].self, forKey: .interfaces) ?? []
+            self.state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+            self.builtIn = try c.decodeIfPresent(Bool.self, forKey: .builtIn) ?? false
+            self.serialPorts = try c.decodeIfPresent([String].self, forKey: .serialPorts) ?? []
+            self.fido = try c.decodeIfPresent(Bool.self, forKey: .fido) ?? false
+            self.port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 0
+            self.machine = try c.decodeIfPresent(String.self, forKey: .machine) ?? ""
+            self.busID = try c.decodeIfPresent(String.self, forKey: .busID) ?? ""
+            self.drivers = try c.decodeIfPresent([String].self, forKey: .drivers) ?? []
+            self.nodes = try c.decodeIfPresent([String].self, forKey: .nodes) ?? []
+            self.netdevs = try c.decodeIfPresent([String].self, forKey: .netdevs) ?? []
+            self.remembered = try c.decodeIfPresent(Bool.self, forKey: .remembered) ?? false
+            self.error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.id, forKey: .id)
+            try c.encode(self.vendor, forKey: .vendor)
+            try c.encode(self.product, forKey: .product)
+            if self.vendorName != "" { try c.encode(self.vendorName, forKey: .vendorName) }
+            if self.productName != "" { try c.encode(self.productName, forKey: .productName) }
+            if self.serial != "" { try c.encode(self.serial, forKey: .serial) }
+            try c.encode(self.speed, forKey: .speed)
+            try c.encode(self.class, forKey: .class)
+            if self.subClass != 0 { try c.encode(self.subClass, forKey: .subClass) }
+            if self.protocol != 0 { try c.encode(self.protocol, forKey: .protocol) }
+            if self.bus != 0 { try c.encode(self.bus, forKey: .bus) }
+            if self.address != 0 { try c.encode(self.address, forKey: .address) }
+            if self.bcdDevice != 0 { try c.encode(self.bcdDevice, forKey: .bcdDevice) }
+            if self.configurations != 0 { try c.encode(self.configurations, forKey: .configurations) }
+            try c.encode(self.interfaces, forKey: .interfaces)
+            try c.encode(self.state, forKey: .state)
+            if self.builtIn != false { try c.encode(self.builtIn, forKey: .builtIn) }
+            if !self.serialPorts.isEmpty { try c.encode(self.serialPorts, forKey: .serialPorts) }
+            if self.fido != false { try c.encode(self.fido, forKey: .fido) }
+            if self.port != 0 { try c.encode(self.port, forKey: .port) }
+            if self.machine != "" { try c.encode(self.machine, forKey: .machine) }
+            if self.busID != "" { try c.encode(self.busID, forKey: .busID) }
+            if !self.drivers.isEmpty { try c.encode(self.drivers, forKey: .drivers) }
+            if !self.nodes.isEmpty { try c.encode(self.nodes, forKey: .nodes) }
+            if !self.netdevs.isEmpty { try c.encode(self.netdevs, forKey: .netdevs) }
+            if self.remembered != false { try c.encode(self.remembered, forKey: .remembered) }
+            if self.error != "" { try c.encode(self.error, forKey: .error) }
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBInfoParams: DaemonType {
+        public var id: String
+
+        public init(id: String = "") {
+            self.id = id
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.id, forKey: .id)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBInterface: DaemonType {
+        public var `class`: UInt8
+        public var subclass: UInt8
+        public var `protocol`: UInt8
+
+        public init(`class`: UInt8 = 0, subclass: UInt8 = 0, `protocol`: UInt8 = 0) {
+            self.class = `class`
+            self.subclass = subclass
+            self.protocol = `protocol`
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case `class` = "class"
+            case subclass = "subclass"
+            case `protocol` = "protocol"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.class = try c.decodeIfPresent(UInt8.self, forKey: .class) ?? 0
+            self.subclass = try c.decodeIfPresent(UInt8.self, forKey: .subclass) ?? 0
+            self.protocol = try c.decodeIfPresent(UInt8.self, forKey: .protocol) ?? 0
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.class, forKey: .class)
+            try c.encode(self.subclass, forKey: .subclass)
+            try c.encode(self.protocol, forKey: .protocol)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBList: DaemonType {
+        public var devices: [USBDevice]
+        public var ports: [USBPort]
+
+        public init(devices: [USBDevice] = [], ports: [USBPort] = []) {
+            self.devices = devices
+            self.ports = ports
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case devices = "devices"
+            case ports = "ports"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.devices = try c.decodeIfPresent([USBDevice].self, forKey: .devices) ?? []
+            self.ports = try c.decodeIfPresent([USBPort].self, forKey: .ports) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.devices, forKey: .devices)
+            try c.encode(self.ports, forKey: .ports)
+        }
+    }
+}
+
+extension DaemonAPI {
+    public struct USBPort: DaemonType {
+        public var port: Int
+        public var id: String
+        public var state: String
+        public var speed: String
+        public var machine: String
+        public var busID: String
+        public var nodes: [String]
+
+        public init(port: Int = 0, id: String = "", state: String = "", speed: String = "", machine: String = "", busID: String = "", nodes: [String] = []) {
+            self.port = port
+            self.id = id
+            self.state = state
+            self.speed = speed
+            self.machine = machine
+            self.busID = busID
+            self.nodes = nodes
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case port = "port"
+            case id = "id"
+            case state = "state"
+            case speed = "speed"
+            case machine = "machine"
+            case busID = "busid"
+            case nodes = "nodes"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 0
+            self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+            self.state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+            self.speed = try c.decodeIfPresent(String.self, forKey: .speed) ?? ""
+            self.machine = try c.decodeIfPresent(String.self, forKey: .machine) ?? ""
+            self.busID = try c.decodeIfPresent(String.self, forKey: .busID) ?? ""
+            self.nodes = try c.decodeIfPresent([String].self, forKey: .nodes) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(self.port, forKey: .port)
+            try c.encode(self.id, forKey: .id)
+            try c.encode(self.state, forKey: .state)
+            try c.encode(self.speed, forKey: .speed)
+            if self.machine != "" { try c.encode(self.machine, forKey: .machine) }
+            if self.busID != "" { try c.encode(self.busID, forKey: .busID) }
+            if !self.nodes.isEmpty { try c.encode(self.nodes, forKey: .nodes) }
+        }
+    }
+}
+
+extension DaemonAPI {
     public struct UsageParams: DaemonType {
         public var engine: Bool
 
@@ -5952,6 +6741,7 @@ extension DaemonAPI {
         public static let debugStart = Call<DebugStartParams, DebugStarted>("debug.start")
         public static let debugStatus = Call<Empty, DebugStatus>("debug.status")
         public static let dockerEvent = Notice<DockerEvent>("docker.event")
+        public static let dockerMigrate = Call<MigrateParams, Operation>("docker.migrate")
         public static let dockerRestart = Call<Empty, DockerStatus>("docker.restart")
         public static let dockerStatus = Call<Empty, DockerStatus>("docker.status")
         public static let eventsSubscribe = Call<Empty, EventsSubscribed>("events.subscribe")
@@ -5997,11 +6787,15 @@ extension DaemonAPI {
         public static let machinesStart = Call<MachineName, Machine>("machines.start")
         public static let machinesStop = Call<MachinesStopParams, Machine>("machines.stop")
         public static let memoryReclaim = Call<ReclaimParams, Reclaimed>("memory.reclaim")
+        public static let migrateSources = Call<Empty, MigrateSources>("migrate.sources")
+        public static let migrateStartSource = Call<MigrateSourceParams, Operation>("migrate.start_source")
+        public static let migrateStopSource = Call<MigrateSourceParams, Operation>("migrate.stop_source")
         public static let operationCancel = Call<OperationID, Operation>("operation.cancel")
         public static let operationGet = Call<OperationID, Operation>("operation.get")
         public static let operationProgress = Notice<OperationProgress>("operation.progress")
         public static let powerSleep = Notice<PowerSleep>("power.sleep")
         public static let powerWake = Notice<PowerWake>("power.wake")
+        public static let serialList = Call<Empty, SerialList>("serial.list")
         public static let sessionClose = Call<SessionID, Empty>("session.close")
         public static let sessionExit = Notice<SessionExit>("session.exit")
         public static let sessionResize = Call<SessionResizeParams, Empty>("session.resize")
@@ -6015,6 +6809,11 @@ extension DaemonAPI {
         public static let storageCheck = Call<StorageCheckParams, Operation>("storage.check")
         public static let storageSalvage = Call<SalvageParams, Operation>("storage.salvage")
         public static let storageUsage = Call<UsageParams, StorageUsage>("storage.usage")
+        public static let usbAttach = Call<USBAttachParams, USBDevice>("usb.attach")
+        public static let usbChanged = Notice<USBChanged>("usb.changed")
+        public static let usbDetach = Call<USBDetachParams, Empty>("usb.detach")
+        public static let usbInfo = Call<USBInfoParams, USBDevice>("usb.info")
+        public static let usbList = Call<Empty, USBList>("usb.list")
         public static let vmRestart = Call<StartParams, Status>("vm.restart")
         public static let vmStart = Call<StartParams, Status>("vm.start")
         public static let vmStop = Call<StopParams, Status>("vm.stop")
@@ -6046,6 +6845,7 @@ extension DaemonAPI {
         "debug.start": SchemaEntry(params: DebugStartParams.self, result: DebugStarted.self),
         "debug.status": SchemaEntry(params: Empty.self, result: DebugStatus.self),
         "docker.event": SchemaEntry(params: DockerEvent.self, result: nil),
+        "docker.migrate": SchemaEntry(params: MigrateParams.self, result: Operation.self),
         "docker.restart": SchemaEntry(params: Empty.self, result: DockerStatus.self),
         "docker.status": SchemaEntry(params: Empty.self, result: DockerStatus.self),
         "events.subscribe": SchemaEntry(params: Empty.self, result: EventsSubscribed.self),
@@ -6091,11 +6891,15 @@ extension DaemonAPI {
         "machines.start": SchemaEntry(params: MachineName.self, result: Machine.self),
         "machines.stop": SchemaEntry(params: MachinesStopParams.self, result: Machine.self),
         "memory.reclaim": SchemaEntry(params: ReclaimParams.self, result: Reclaimed.self),
+        "migrate.sources": SchemaEntry(params: Empty.self, result: MigrateSources.self),
+        "migrate.start_source": SchemaEntry(params: MigrateSourceParams.self, result: Operation.self),
+        "migrate.stop_source": SchemaEntry(params: MigrateSourceParams.self, result: Operation.self),
         "operation.cancel": SchemaEntry(params: OperationID.self, result: Operation.self),
         "operation.get": SchemaEntry(params: OperationID.self, result: Operation.self),
         "operation.progress": SchemaEntry(params: OperationProgress.self, result: nil),
         "power.sleep": SchemaEntry(params: PowerSleep.self, result: nil),
         "power.wake": SchemaEntry(params: PowerWake.self, result: nil),
+        "serial.list": SchemaEntry(params: Empty.self, result: SerialList.self),
         "session.close": SchemaEntry(params: SessionID.self, result: Empty.self),
         "session.exit": SchemaEntry(params: SessionExit.self, result: nil),
         "session.resize": SchemaEntry(params: SessionResizeParams.self, result: Empty.self),
@@ -6109,6 +6913,11 @@ extension DaemonAPI {
         "storage.check": SchemaEntry(params: StorageCheckParams.self, result: Operation.self),
         "storage.salvage": SchemaEntry(params: SalvageParams.self, result: Operation.self),
         "storage.usage": SchemaEntry(params: UsageParams.self, result: StorageUsage.self),
+        "usb.attach": SchemaEntry(params: USBAttachParams.self, result: USBDevice.self),
+        "usb.changed": SchemaEntry(params: USBChanged.self, result: nil),
+        "usb.detach": SchemaEntry(params: USBDetachParams.self, result: Empty.self),
+        "usb.info": SchemaEntry(params: USBInfoParams.self, result: USBDevice.self),
+        "usb.list": SchemaEntry(params: Empty.self, result: USBList.self),
         "vm.restart": SchemaEntry(params: StartParams.self, result: Status.self),
         "vm.start": SchemaEntry(params: StartParams.self, result: Status.self),
         "vm.stop": SchemaEntry(params: StopParams.self, result: Status.self),
@@ -6220,6 +7029,7 @@ extension DaemonAPI {
         public static let keyFilesShare = "files.share"
         public static let keyFilesViewHidden = "files.view_hidden"
         public static let keyIdentity = "identity"
+        public static let keyKeysForward = "keys.forward"
         public static let keyKubernetesEnabled = "kubernetes.enabled"
         public static let keyKubernetesExposeLAN = "kubernetes.expose_services_to_lan"
         public static let keyKubernetesImagesURL = "kubernetes.images_url"
@@ -6241,8 +7051,10 @@ extension DaemonAPI {
         public static let keyPowerPauseInSleep = "power.pause_in_sleep"
         public static let keySSHExposePort = "ssh.expose_port"
         public static let keySSHPort = "ssh.port"
+        public static let keySerialForward = "serial.forward"
         public static let keySigner = "signer"
         public static let keyStartAtLogin = "start_at_login"
+        public static let keyUSBRemembered = "usb.remembered"
         public static let keyUnusable = "unusable"
         public static let localMDNS = "mdns"
         public static let localWaiting = "waiting"
@@ -6282,6 +7094,7 @@ extension DaemonAPI {
         public static let methodDebugReset = "debug.reset"
         public static let methodDebugStart = "debug.start"
         public static let methodDebugStatus = "debug.status"
+        public static let methodDockerMigrate = "docker.migrate"
         public static let methodDockerRestart = "docker.restart"
         public static let methodDockerStatus = "docker.status"
         public static let methodEventsSubscribe = "events.subscribe"
@@ -6320,9 +7133,13 @@ extension DaemonAPI {
         public static let methodMachinesStart = "machines.start"
         public static let methodMachinesStop = "machines.stop"
         public static let methodMemoryReclaim = "memory.reclaim"
+        public static let methodMigrateSources = "migrate.sources"
+        public static let methodMigrateStartSource = "migrate.start_source"
+        public static let methodMigrateStopSource = "migrate.stop_source"
         public static let methodOperationCancel = "operation.cancel"
         public static let methodOperationGet = "operation.get"
         public static let methodSSHInfo = "ssh.info"
+        public static let methodSerialList = "serial.list"
         public static let methodSessionClose = "session.close"
         public static let methodSessionResize = "session.resize"
         public static let methodSessionSignal = "session.signal"
@@ -6334,12 +7151,27 @@ extension DaemonAPI {
         public static let methodStorageCheck = "storage.check"
         public static let methodStorageSalvage = "storage.salvage"
         public static let methodStorageUsage = "storage.usage"
+        public static let methodUSBAttach = "usb.attach"
+        public static let methodUSBDetach = "usb.detach"
+        public static let methodUSBInfo = "usb.info"
+        public static let methodUSBList = "usb.list"
         public static let methodVMRestart = "vm.restart"
         public static let methodVMStart = "vm.start"
         public static let methodVMStop = "vm.stop"
         public static let methodVolumesClone = "volumes.clone"
         public static let methodVolumesExport = "volumes.export"
         public static let methodVolumesImport = "volumes.import"
+        public static let migrateCopy = "copied"
+        public static let migrateFailed = "failed"
+        public static let migratePhaseContainers = "containers"
+        public static let migratePhaseImages = "images"
+        public static let migratePhaseNetworks = "networks"
+        public static let migratePhasePlan = "plan"
+        public static let migratePhaseSource = "source"
+        public static let migratePhaseStart = "start"
+        public static let migratePhaseVolumes = "volumes"
+        public static let migratePresent = "present"
+        public static let migrateSkipped = "skipped"
         public static let minStatsIntervalMS = 250
         public static let notifyConfigChanged = "config.changed"
         public static let notifyDockerEvent = "docker.event"
@@ -6357,6 +7189,7 @@ extension DaemonAPI {
         public static let notifySessionExit = "session.exit"
         public static let notifyStateChanged = "state.changed"
         public static let notifyStatsSample = "stats.sample"
+        public static let notifyUSBChanged = "usb.changed"
         public static let operationCancelled = "cancelled"
         public static let operationDone = "done"
         public static let operationFailed = "failed"
@@ -6374,6 +7207,15 @@ extension DaemonAPI {
         public static let phaseVerify = "verify"
         public static let reclaimSkippedFloor = "floor"
         public static let reclaimSkippedPressure = "pressure"
+        public static let sourceColima = "colima"
+        public static let sourceDockerDesktop = "docker-desktop"
+        public static let sourceMissing = "missing"
+        public static let sourceOther = "other"
+        public static let sourcePodman = "podman"
+        public static let sourceRancher = "rancher-desktop"
+        public static let sourceRunning = "running"
+        public static let sourceStopped = "stopped"
+        public static let sourceUnusable = "unusable"
         public static let statePaused = "paused"
         public static let stateRunning = "running"
         public static let stateStarting = "starting"
@@ -6396,6 +7238,10 @@ extension DaemonAPI {
         public static let typeList = "list"
         public static let typeObject = "object"
         public static let typeString = "string"
+        public static let usbAttached = "attached"
+        public static let usbAttaching = "attaching"
+        public static let usbForwarded = "forwarded"
+        public static let usbNotShared = "not_shared"
         public static let viaVmnet = "vmnet"
         public static let viewFailed = "failed"
         public static let viewMounted = "mounted"

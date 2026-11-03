@@ -1143,6 +1143,7 @@ func monotonicMS() float64 {
 type RunningMachine struct {
 	Name, UUID, Group string
 	PID               int
+	Isolated          bool
 }
 
 func (rt *Runtime) Running() []RunningMachine {
@@ -1166,7 +1167,7 @@ func (rt *Runtime) Running() []RunningMachine {
 		if r == nil {
 			continue
 		}
-		rm := RunningMachine{Name: name, UUID: uuid, Group: r.group}
+		rm := RunningMachine{Name: name, UUID: uuid, Group: r.group, Isolated: r.cfg.Isolated}
 		if b := r.boot(); b != nil {
 			rm.PID = b.child.Pid
 		}

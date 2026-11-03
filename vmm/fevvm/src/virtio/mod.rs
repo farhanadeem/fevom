@@ -4,6 +4,7 @@ pub mod console;
 pub mod fs;
 pub mod net;
 pub mod netlink;
+pub mod pmem;
 pub mod queue;
 pub mod rng;
 pub mod vsock;

@@ -28,7 +28,7 @@ itself is fev's entry point under that name, not this.`,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	volume.AddCommand(a.volumeCloneCmd(), a.volumeExportCmd(), a.volumeImportCmd())
-	cmd.AddCommand(volume)
+	cmd.AddCommand(volume, a.migrateCmd())
 	return cmd
 }
 
@@ -122,9 +122,12 @@ func (a *app) volumeImportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import [flags] FILE",
 		Short: "Make a Docker volume from an archive",
-		Long: `Make a Docker volume from FILE, an archive "fev docker volume export" wrote,
-under the name it was exported from or -n's, with its labels. A volume of
-that name must not exist.`,
+		Long: `Make a Docker volume from FILE: an archive "fev docker volume export" wrote,
+under the name it was exported from or -n's, with its labels; another
+product's volume archive (a zstd tar of the files with the volume's name
+in its first frame), under that name or -n's; or a plain tar of a
+volume's files, as it is or compressed with gzip or zstd, under -n's name.
+A volume of that name must not exist.`,
 		Args: args(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, argv []string) error {
 			path, err := filepath.Abs(argv[0])

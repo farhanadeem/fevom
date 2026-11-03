@@ -163,6 +163,7 @@ func TestInstallAndUndoLeaveTheTreeAsItWas(t *testing.T) {
 	os.MkdirAll(filepath.Join(r.root, "etc/resolver"), 0o755)
 	os.WriteFile(filepath.Join(r.root, "etc/resolver/vpn.local"), []byte("nameserver 10.8.0.1\n"), 0o644)
 	os.WriteFile(filepath.Join(r.root, privhelper.LockPath), []byte("2026-10-16T12:00:00Z\n"), 0o644)
+	os.WriteFile(filepath.Join(r.root, api.USBConsentPath), []byte(`{"allowed":{"1209:0001:FEVACM0001":"2026-10-30T12:00:00Z"}}`+"\n"), 0o644)
 	r.calls = nil
 	undo, err := privhelper.Undo(r.root, r.launchctl)
 	if err != nil {
@@ -171,7 +172,7 @@ func TestInstallAndUndoLeaveTheTreeAsItWas(t *testing.T) {
 	if !slices.Equal(r.calls, wantCalls[:2]) {
 		t.Errorf("launchctl at the uninstall: %v", r.calls)
 	}
-	if !slices.Contains(undo.Removed, api.StoreKey("app.local")) || !slices.Contains(undo.Removed, api.StoreKey("fev.local")) || len(undo.Left) != 0 {
+	if !slices.Contains(undo.Removed, api.StoreKey("app.local")) || !slices.Contains(undo.Removed, api.StoreKey("fev.local")) || !slices.Contains(undo.Removed, api.USBConsentPath) || len(undo.Left) != 0 {
 		t.Errorf("uninstall: %+v", undo)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.root, "etc/resolver/vpn.local")); string(b) != "nameserver 10.8.0.1\n" {

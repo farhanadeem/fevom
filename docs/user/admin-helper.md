@@ -13,7 +13,9 @@ fev setup --admin --dry-run            # show what it would write and run; no su
 
 The password is asked at install and uninstall, when the helper's protocol changes, and for
 an address range outside the one it recorded. It is never asked at run time, at boot, after
-sleep, on a network change or after a rebuild.
+sleep, on a network change or after a rebuild. When an update brings a helper the installed
+one lacks (a fix, or USB devices in 0.1.2), Fevom asks once whether to update it, and
+`fev status` says so until it is.
 
 Direct access covers IPv6 too: the Mac reaches a machine's IPv6 address and a container's on a
 network made with `--ipv6`. On an IPv6-only network with NAT64 (a phone's hotspot, some

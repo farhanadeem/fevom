@@ -22,6 +22,7 @@ import (
 type VolumeEngine interface {
 	Volume(name string) (fakeguest.VolumeData, bool)
 	MakeVolume(v fakeguest.VolumeData) error
+	FillVolume(v fakeguest.VolumeData) error
 }
 
 const volumeArchiveRoot = "data/"
@@ -96,22 +97,35 @@ func (a *Agent) volumeCall(ctx context.Context, c *jsonrpc.Conn, method string, 
 		})
 		return api.Operation{ID: op.id, Token: op.token}, nil
 	default:
-		p, err := jsonrpc.Bind[api.VolumeNameParams](params)
+		p, err := jsonrpc.Bind[api.VolumeImportParams](params)
 		if err != nil {
 			return nil, err
 		}
 		if err := api.CheckVolumeName(p.Name); err != nil {
 			return nil, bad(err)
 		}
-		if _, ok := a.Volumes.Volume(p.Name); ok {
+		root := p.Layout == api.VolumeLayoutRoot
+		if !root && p.Layout != "" && p.Layout != api.VolumeLayoutData {
+			return nil, bad(fmt.Errorf("layout %q", p.Layout))
+		}
+		have, ok := a.Volumes.Volume(p.Name)
+		if ok && !p.Into {
 			return nil, failed(fmt.Errorf("the Docker engine has a volume named %s", p.Name))
+		}
+		if !ok && p.Into {
+			return nil, noVolume(p.Name)
 		}
 		attached := make(chan struct{})
 		var made fakeguest.VolumeData
 		var rerr error
 		op := m.startOp(c, method, func(conn net.Conn) {
 			defer close(attached)
-			made, rerr = readVolumeArchive(conn)
+			if root {
+				made, rerr = readRootArchive(conn)
+				made.Labels = p.Labels
+			} else {
+				made, rerr = readVolumeArchive(conn)
+			}
 			io.Copy(io.Discard, conn)
 		})
 		jsonrpc.AfterReply(ctx, func() {
@@ -126,7 +140,12 @@ func (a *Agent) volumeCall(ctx context.Context, c *jsonrpc.Conn, method string, 
 					return
 				}
 				made.Name = p.Name
-				if err := a.Volumes.MakeVolume(made); err != nil {
+				put := a.Volumes.MakeVolume
+				if p.Into {
+					made.Labels = have.Labels
+					put = a.Volumes.FillVolume
+				}
+				if err := put(made); err != nil {
 					op.fail(api.PhaseArchive, err)
 					return
 				}
@@ -217,4 +236,30 @@ func readVolumeArchive(r io.Reader) (fakeguest.VolumeData, error) {
 	}
 	v.Labels = cfg.Labels
 	return v, nil
+}
+
+func readRootArchive(r io.Reader) (fakeguest.VolumeData, error) {
+	tr := tar.NewReader(r)
+	var v fakeguest.VolumeData
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return v, nil
+		}
+		if err != nil {
+			return v, err
+		}
+		name := strings.TrimPrefix(path.Clean("/"+h.Name), "/")
+		if h.Typeflag != tar.TypeReg || name == "" {
+			continue
+		}
+		b, err := io.ReadAll(io.LimitReader(tr, 1<<20))
+		if err != nil {
+			return v, err
+		}
+		if v.Files == nil {
+			v.Files = map[string]string{}
+		}
+		v.Files[name] = string(b)
+	}
 }

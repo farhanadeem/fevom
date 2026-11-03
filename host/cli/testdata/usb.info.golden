@@ -1,0 +1,23 @@
+Details:
+ID: 01200000
+Manufacturer: Kingston
+Name: DataTraveler 3.0
+Type: Storage
+
+Passthrough:
+Machine: ubuntu
+State: attached (port 16, ubuntu)
+Port: 16
+Linux bus ID: 4-1
+Drivers: usb-storage
+Node: /dev/bus/usb/004/002
+Node: /dev/sda
+Node: /dev/sda1
+Remembered: yes: attached whenever it is plugged in
+
+Info:
+Vendor/Product ID: 0951:1666
+Serial: E0D55EA574E8F3B0A90E0A29
+Class: Mass storage
+Speed: USB 3.0 (5 Gbps)
+Location: Bus 1, Device 3

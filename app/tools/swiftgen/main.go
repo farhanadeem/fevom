@@ -43,7 +43,8 @@ func main() {
 	}
 }
 
-var extra = []any{daemon.BuildMismatch{}, daemon.ConfigError{}}
+var extra = []any{daemon.BuildMismatch{}, daemon.ConfigError{},
+	daemon.MigrateResult{}, daemon.MigrateItem{}}
 
 var rawMessage = reflect.TypeOf(json.RawMessage(nil))
 

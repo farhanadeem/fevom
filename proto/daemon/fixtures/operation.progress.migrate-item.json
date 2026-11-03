@@ -1,0 +1,25 @@
+{
+  "method": "operation.progress",
+  "notification": true,
+  "params": {
+    "subscription": 2,
+    "operation": {
+      "id": "op-20261030T201600-0a1b2c3d4e5f",
+      "method": "docker.migrate",
+      "target": "unix:///Users/ada/.docker/run/docker.sock",
+      "state": "running",
+      "phase": "images",
+      "done_bytes": 27158528,
+      "total_bytes": 27158528,
+      "note": "nginx:alpine",
+      "item": {
+        "kind": "image",
+        "name": "nginx:alpine",
+        "action": "copied",
+        "bytes": 27158528,
+        "ms": 1420
+      },
+      "started": "2026-10-30T20:16:00Z"
+    }
+  }
+}

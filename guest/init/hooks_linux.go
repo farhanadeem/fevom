@@ -4,7 +4,7 @@ func migrationStep(string) func(string) { return nil }
 
 func (s *system) startHooks() {}
 
-func rcuForEngine(string) bool { return true }
+func rcuFast(string) bool { return true }
 
 func stallAt(string, string) {}
 

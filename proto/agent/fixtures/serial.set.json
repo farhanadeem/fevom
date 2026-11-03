@@ -1,0 +1,15 @@
+{
+  "method": "serial.set",
+  "params": {
+    "ports": [
+      "cu.usbserial-A50285BI",
+      "tty.usbserial-A50285BI"
+    ]
+  },
+  "result": {
+    "ports": [
+      "cu.usbserial-A50285BI",
+      "tty.usbserial-A50285BI"
+    ]
+  }
+}

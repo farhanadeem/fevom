@@ -134,6 +134,24 @@ func (op *Operation) ProgressNote(phase, note string) {
 	}
 }
 
+func (op *Operation) Item(phase string, item any) {
+	raw, err := json.Marshal(item)
+	if err != nil {
+		return
+	}
+	op.mu.Lock()
+	if op.op.State != api.OperationRunning {
+		op.mu.Unlock()
+		return
+	}
+	op.op.Phase = phase
+	cur := op.op
+	cur.Item = raw
+	op.sent = time.Now()
+	op.mu.Unlock()
+	op.ops.publish(cur)
+}
+
 func (op *Operation) Note(text string) {
 	op.mu.Lock()
 	if op.op.State != api.OperationRunning || op.standing == text {

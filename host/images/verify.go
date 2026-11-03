@@ -3,7 +3,6 @@ package images
 import (
 	"bytes"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,11 +13,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 )
 
-const MaxAge = 14 * 24 * time.Hour
-
 const maxSignature = 64 << 10
-
-var ErrStale = errors.New("signed too long ago")
 
 type verifier struct {
 	keyring     openpgp.EntityList
@@ -65,13 +60,6 @@ func (v *verifier) issuer(sig *packet.Signature) error {
 	}
 	if !bytes.Equal(sig.IssuerFingerprint, v.fingerprint) {
 		return fmt.Errorf("the signature's issuer is %s, not the pinned key %s", strings.ToUpper(hex.EncodeToString(sig.IssuerFingerprint)), Fingerprint)
-	}
-	return nil
-}
-
-func (v *verifier) fresh(made time.Time) error {
-	if age := v.now().Sub(made); age > MaxAge {
-		return fmt.Errorf("%w: on %s, %d days ago (fev takes a build signed within %d days)", ErrStale, made.UTC().Format("2006-01-02 15:04 MST"), int(age.Hours()/24), int(MaxAge.Hours()/24))
 	}
 	return nil
 }

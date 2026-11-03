@@ -45,6 +45,9 @@ type Machines struct {
 	DebugAgentDir      string
 	DebugOwnDockerHost string
 
+	Migrate   MigrateOptions
+	migrating migrating
+
 	host   Host
 	log    *slog.Logger
 	cfg    *config.Store
@@ -179,8 +182,15 @@ func (m *Machines) Start(h Host) error {
 		api.MethodContextsList:       m.contextsList,
 		api.MethodContextContainers:  m.contextContainers,
 		api.MethodContextImages:      m.contextImages,
+		api.MethodMigrateSources:     m.migrateSources,
+		api.MethodMigrateStartSource: m.migrateStartSource,
+		api.MethodMigrateStopSource:  m.migrateStopSource,
+		api.MethodDockerMigrate:      m.dockerMigrate,
 	} {
 		h.Handle(method, fn)
+	}
+	if _, err := os.Stat(m.migrateDir()); err == nil {
+		go m.migratePutBack(nil)
 	}
 	return nil
 }
@@ -277,6 +287,9 @@ func setStateLocked(e *machineEntry, state string) {
 }
 
 func (m *Machines) applyLocked(e *machineEntry, i agent.MachineInfo, vmStopping bool) {
+	if i.State == api.MachineRunning && e.State != api.MachineRunning {
+		m.runStarted()
+	}
 	setStateLocked(e, i.State)
 	switch i.State {
 	case api.MachineRunning, api.MachineStarting:
@@ -373,6 +386,17 @@ func (m *Machines) IsolatedNames() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+func (m *Machines) RunState(name string) (exists, running bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.entries[name]
+	return e != nil, e != nil && e.State == api.MachineRunning
+}
+
+func (m *Machines) IsIsolated(name string) bool {
+	return slices.Contains(m.IsolatedNames(), name)
 }
 
 func (m *Machines) mounts(values []string) []agent.MachineMount {
@@ -967,6 +991,12 @@ func (m *Machines) stop(ctx context.Context, params json.RawMessage) (any, error
 func (m *Machines) workEnded() {
 	if m.host != nil {
 		go m.host.WorkEnded()
+	}
+}
+
+func (m *Machines) runStarted() {
+	if m.host != nil {
+		go m.host.RunStarted()
 	}
 }
 

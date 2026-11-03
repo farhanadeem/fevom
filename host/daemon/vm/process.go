@@ -233,7 +233,7 @@ func (p *Process) Start(spec Spec, ev Events) (Instance, error) {
 	if p.DataImage != "" {
 		args = append(args, "--disk", p.DataImage, "--disk-sync", "paced")
 		if p.SystemImage != "" {
-			args = append(args, "--disk", p.SystemImage+",ro")
+			args = append(args, "--pmem", p.SystemImage)
 		}
 		swap := storage.SwapImagePath(p.DataImage)
 		if st, err := os.Stat(swap); err == nil && st.Mode().IsRegular() {

@@ -1,0 +1,38 @@
+{
+  "method": "usb.attach",
+  "params": {
+    "id": "01100000",
+    "confirm": true
+  },
+  "result": {
+    "id": "01100000",
+    "vendor": 1027,
+    "product": 24577,
+    "vendor_name": "FTDI",
+    "product_name": "FT232R USB UART",
+    "serial": "A50285BI",
+    "speed": "full",
+    "class": 0,
+    "interfaces": [
+      {
+        "class": 255,
+        "subclass": 255,
+        "protocol": 255
+      }
+    ],
+    "state": "attached",
+    "port": 1,
+    "busid": "3-1",
+    "drivers": [
+      "ftdi_sio"
+    ],
+    "nodes": [
+      "bus/usb/003/002",
+      "ttyUSB0"
+    ],
+    "bus": 1,
+    "address": 2,
+    "bcd_device": 1536,
+    "configurations": 1
+  }
+}

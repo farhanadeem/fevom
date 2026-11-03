@@ -49,7 +49,7 @@ the licences).
 Each layer also builds alone:
 
 ```sh
-cd vmm && cargo build --release && ../tools/sign-dev.sh target/release/fevvm
+tools/build-vmm.sh           # the VMM, signed
 kernel/build.sh
 guest/build.sh && guest/sysimage/build.sh
 host/build.sh
@@ -60,8 +60,8 @@ app/build.sh                 # a debug app (dev.fevom.app.debug); --release, --b
 
 A release is built from its tag in this repository and nothing else, and a build of the
 same tag gives the same app. Each release has `Fevom-vX.Y.Z.sha256` beside its disk image:
-the SHA-256 of every file in its `Fevom.app`, with code signatures taken out (the release is
-signed, your build is not). To check a release against its source:
+the SHA-256 and mode of every file in its `Fevom.app`, with code signatures taken out (the
+release is signed, your build is not). To check a release against its source:
 
 ```sh
 git clone --branch vX.Y.Z https://github.com/farhanadeem/fevom.git && cd fevom
@@ -70,14 +70,20 @@ tools/bundle-hashes.sh --check Fevom-vX.Y.Z.sha256 app/out/Fevom.app
 ```
 
 It needs the toolchains `tools/toolchains` pins and a clean clone: an edited file changes
-the build identifier, which every program carries. On a first build, the system image is
+the build identifier, which every program carries. Clone with macOS's default umask (022):
+the files' modes are compared too. On a first build, the system image is
 made on the engine `FEV_BUILD_DOCKER_HOST` names and does not yet record runc's answers
 under fev's own kernel; `tools/build.sh --check` says so, and running `tools/build.sh`
 again on fev's own build engine finishes it. `tools/bundle-hashes.sh --check
 Fevom-vX.Y.Z.sha256 Fevom-vX.Y.Z.dmg` checks a downloaded disk image against the same list.
 
+A build of a release tag updates itself from the feed `tools/update/feed` names, signed
+with the key in `tools/update/public-key`, as the release does. A fork that tags releases
+of its own changes both.
+
 The app is compiled at `/tmp/fev-app-release` on every Mac, so that no path of yours is in
-it; two release builds at once take turns there.
+it. Your release builds take turns there; if another user of the Mac made it, yours are
+refused until they remove it.
 
 ## Install
 

@@ -552,6 +552,13 @@ func (h moduleHost) WorkEnded() {
 		}
 	}
 }
+func (h moduleHost) RunStarted() {
+	for _, m := range h.d.opts.Modules {
+		if r, ok := m.(RunStarter); ok {
+			r.RunStarted()
+		}
+	}
+}
 func (h moduleHost) PublishFiles(status api.FilesStatus) {
 	h.d.filesMu.Lock()
 	last := status
@@ -583,6 +590,7 @@ func (h moduleHost) WaitStatus(ctx context.Context, until func(api.Status) bool)
 }
 
 func (h moduleHost) PublishMachine(change api.MachinesChanged) { h.d.hub.Publish(change) }
+func (h moduleHost) PublishUSB(change api.USBChanged)          { h.d.hub.Publish(change) }
 func (h moduleHost) PublishOperation(op api.Operation) {
 	h.d.hub.Publish(api.OperationProgress{Operation: op})
 }

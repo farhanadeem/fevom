@@ -104,6 +104,13 @@ var Schema = map[string]contract.Types{
 	MethodContextContainers: {ContextRef{}, RemoteContainers{}},
 	MethodContextImages:     {ContextRef{}, RemoteImages{}},
 
+	MethodUSBList:    {Empty{}, USBList{}},
+	MethodUSBInfo:    {USBInfoParams{}, USBDevice{}},
+	MethodUSBAttach:  {USBAttachParams{}, USBDevice{}},
+	MethodUSBDetach:  {USBDetachParams{}, Empty{}},
+	MethodSerialList: {Empty{}, SerialList{}},
+	NotifyUSBChanged: {USBChanged{}, nil},
+
 	MethodK8sStatus:  {Empty{}, K8sStatus{}},
 	MethodK8sEnable:  {Empty{}, Operation{}},
 	MethodK8sDisable: {Empty{}, Operation{}},
@@ -121,6 +128,11 @@ var Schema = map[string]contract.Types{
 	NotifyK8sLog:     {K8sLog{}, nil},
 	NotifyK8sLogEnd:  {K8sLogEnd{}, nil},
 	MethodK8sExec:    {K8sExecParams{}, K8sExecStarted{}},
+
+	MethodMigrateSources:     {Empty{}, MigrateSources{}},
+	MethodMigrateStartSource: {MigrateSourceParams{}, Operation{}},
+	MethodMigrateStopSource:  {MigrateSourceParams{}, Operation{}},
+	MethodDockerMigrate:      {MigrateParams{}, Operation{}},
 }
 
 func Conforms(data []byte, zero any) error { return contract.Conforms(data, zero) }

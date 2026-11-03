@@ -48,9 +48,8 @@ const (
 )
 
 const (
-	killWait      = 5 * time.Second
-	pingWait      = 5 * time.Second
-	rcuStartLimit = 5 * time.Second
+	killWait = 5 * time.Second
+	pingWait = 5 * time.Second
 )
 
 var engineArgs = []string{
@@ -63,6 +62,7 @@ var engineEnv = []string{
 	"HOME=/root",
 	"NOTIFY_SOCKET=" + notifySocket,
 	"TMPDIR=/run/tmp",
+	"OTEL_BSP_SCHEDULE_DELAY=3600000",
 }
 
 const runcByName = "/usr/libexec/fev/byname"
@@ -96,11 +96,9 @@ type dockerdRun struct {
 	said     chan struct{}
 	saidOnce sync.Once
 	ended    atomic.Bool
-	release  func()
-
-	ns  sync.RWMutex
-	mnt *os.File
-	pid *os.File
+	ns       sync.RWMutex
+	mnt      *os.File
+	pid      *os.File
 
 	agentMu                sync.Mutex
 	agentAt                string
@@ -305,17 +303,6 @@ func (e *engine) start() (*supervise.Run, error) {
 	if err := e.available(); err != nil {
 		return nil, err
 	}
-	release := func() {}
-	if rcuForEngine(e.sys.cmdline) {
-		release = e.sys.rcu.hold()
-	}
-	started := false
-	defer func() {
-		if !started {
-			release()
-		}
-	}()
-
 	if err := e.resetCgroup(); err != nil {
 		return nil, fmt.Errorf("reset the engine's cgroup: %w", err)
 	}
@@ -418,9 +405,6 @@ func (e *engine) start() (*supervise.Run, error) {
 		e.followAgent(run)
 	}
 
-	var once sync.Once
-	run.release = func() { once.Do(release) }
-	timer := time.AfterFunc(rcuStartLimit, run.release)
 	reported := make(chan struct{})
 	go func() {
 		defer close(reported)
@@ -447,8 +431,6 @@ func (e *engine) start() (*supervise.Run, error) {
 		default:
 			run.how = fmt.Sprintf("exit %d", status.ExitStatus())
 		}
-		timer.Stop()
-		run.release()
 		e.closeNamespaces(run)
 		select {
 		case <-run.said:
@@ -464,8 +446,6 @@ func (e *engine) start() (*supervise.Run, error) {
 		select {
 		case <-run.said:
 			err := e.ping()
-			timer.Stop()
-			run.release()
 			if err == nil {
 				e.ended(spawnedWith, true)
 			}
@@ -474,7 +454,6 @@ func (e *engine) start() (*supervise.Run, error) {
 		}
 	}()
 
-	started = true
 	return &supervise.Run{PID: run.dockerd, Ready: run.ready, Exited: run.exited, How: func() string { return run.how }}, nil
 }
 
@@ -723,9 +702,6 @@ func (e *engine) pump(r *os.File) {
 }
 
 func (e *engine) stop(run *supervise.Run, grace time.Duration) {
-	if rcuForEngine(e.sys.cmdline) {
-		defer e.sys.rcu.hold()()
-	}
 	e.mu.Lock()
 	cur := e.cur
 	e.mu.Unlock()

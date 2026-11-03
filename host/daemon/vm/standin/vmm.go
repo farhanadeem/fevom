@@ -78,6 +78,7 @@ const Usage = `stand-in VMM instructions (KEY=VALUE):
   create-fail=TEXT   every machine.create fails with this at the first boot
   starting-ms=N      a new machine says it is starting this long before it runs, its create
                      not yet ended (default 0)
+  machine-quiet-stop=1  a machine's stop or delete asked for says nothing in machine.state
   k8s=on             the Kubernetes cluster is wanted from the boot (as fev.k8s=1 says); its fake
                      cluster (k8scluster.go) is served at <vsock-dir>/k8s.sock (host/k8s's wire)
   k8s-cached=1       the cluster's archive is cached (no fetch at the first k8s.start)
@@ -115,6 +116,8 @@ type options struct {
 	set                 map[string]string
 	shares              []string
 	cmdline             string
+	disks               []string
+	pmem                string
 }
 
 func (o *options) ms(key string, def int) time.Duration {
@@ -139,7 +142,11 @@ func parse(args []string) (*options, error) {
 		value := args[i]
 		var err error
 		switch flag {
-		case "--kernel", "--initrd", "--disk", "--disk-sync", "--net", "--console":
+		case "--kernel", "--initrd", "--disk-sync", "--net", "--console":
+		case "--disk":
+			o.disks = append(o.disks, value)
+		case "--pmem":
+			o.pmem = value
 		case "--cmdline":
 			o.cmdline = value
 		case "--share":
@@ -237,6 +244,9 @@ func Main(args []string) int {
 	}
 	s.mark("vmm.main", map[string]string{"build": build})
 	s.logf("%d vCPUs, %d MiB, no guest: every answer comes from a fake agent", o.cpus, o.mem)
+	if len(o.disks) > 0 || o.pmem != "" {
+		s.logf("disks: %s; pmem: %s", strings.Join(o.disks, " "), o.pmem)
+	}
 	if o.cmdline != "" {
 		s.logf("kernel command line: %s", o.cmdline)
 	}
@@ -321,7 +331,8 @@ func Main(args []string) int {
 	if o.vsockDir != "" {
 		agent.ConfigFile = filepath.Join(o.vsockDir, "standin-engine.json")
 	}
-	mo := MachinesOptions{CreateTime: o.ms("create-ms", 0), CreateFail: o.set["create-fail"], StartingTime: o.ms("starting-ms", 0), NoBuilds: o.set["images"] == "none"}
+	mo := MachinesOptions{CreateTime: o.ms("create-ms", 0), CreateFail: o.set["create-fail"], StartingTime: o.ms("starting-ms", 0), NoBuilds: o.set["images"] == "none",
+		QuietStops: o.set["machine-quiet-stop"] == "1"}
 	if o.vsockDir != "" {
 		mo.File = filepath.Join(o.vsockDir, "standin-machines.json")
 	}

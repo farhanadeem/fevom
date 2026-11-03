@@ -339,7 +339,7 @@ func UndoWith(root string, launchctl func(args ...string) error, sys System) (Un
 			}
 		}
 	}
-	for _, p := range []string{api.InstallPath, api.PlistPath, api.BootPlistPath, LockPath, api.RecordPath} {
+	for _, p := range []string{api.InstallPath, api.PlistPath, api.BootPlistPath, LockPath, api.RecordPath, api.USBConsentPath} {
 		err := os.Remove(at(p))
 		switch {
 		case err == nil:

@@ -329,7 +329,7 @@ docker run --rm -i -v "$stage":/stage:ro -v "$cache/dl":/dl:ro -v "$engine":/eng
 		fi
 		;;
 	esac
-	mkfs.erofs --quiet -T 0 --all-root -U 6665766f-6d00-4000-8000-000000000010 -L fev-system \
+	mkfs.erofs --quiet -T 0 --all-root -E noinline_data -U 6665766f-6d00-4000-8000-000000000010 -L fev-system \
 		"/out/$OUT.tmp" /tree
 	printf "image %s\nkernel %s\nbuild-host %s\nfeatures %s\ncmdline %s\n" "$KSUM" "$want" "$have" "$features" "$line" >"/out/$OUT.kernel.tmp"
 '

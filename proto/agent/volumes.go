@@ -22,6 +22,18 @@ type VolumeNameParams struct {
 	Name string `json:"name"`
 }
 
+const (
+	VolumeLayoutData = "data"
+	VolumeLayoutRoot = "root"
+)
+
+type VolumeImportParams struct {
+	Name   string            `json:"name"`
+	Layout string            `json:"layout,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Into   bool              `json:"into,omitempty"`
+}
+
 type VolumeInfo struct {
 	Name   string            `json:"name"`
 	Labels map[string]string `json:"labels,omitempty"`
@@ -53,4 +65,16 @@ func CheckVolumeName(s string) error {
 		return fmt.Errorf("%q is not a volume name: two or more of letters, digits, '_', '.' and '-', the first a letter or digit", s)
 	}
 	return nil
+}
+
+const MethodEngineContainerRemove = "engine.container_remove"
+
+type ContainerRemoveParams struct {
+	Container string   `json:"container"`
+	Paths     []string `json:"paths"`
+}
+
+type ContainerRemoved struct {
+	Removed int `json:"removed"`
+	Absent  int `json:"absent,omitempty"`
 }

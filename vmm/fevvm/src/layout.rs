@@ -19,6 +19,8 @@ pub const WINDOW_IPA_BITS: u32 = 40;
 pub const FS_WINDOW_BASE: u64 = 128 << 30;
 pub const DISK_WINDOW_BASE: u64 = 256 << 30;
 pub const DISK_WINDOW_MAX: u64 = 256 << 30;
+pub const PMEM_BASE: u64 = 192 << 30;
+pub const PMEM_MAX: u64 = 64 << 30;
 pub const FS_WINDOW_RESERVE: u64 = 4 << 30;
 pub const WINDOW_ALIGN: u64 = 1 << 30;
 
@@ -44,6 +46,12 @@ pub fn disk_window(ipa_bits: u32, ram_end: u64, image_len: u64) -> Option<(u64, 
 const _: () = assert!(1u64 << DEFAULT_IPA_BITS <= FS_WINDOW_BASE);
 const _: () = assert!(FS_WINDOW_BASE + FS_WINDOW_RESERVE <= DISK_WINDOW_BASE);
 const _: () = assert!(DISK_WINDOW_BASE + DISK_WINDOW_MAX <= 1 << WINDOW_IPA_BITS);
+const _: () = assert!(FS_WINDOW_BASE + FS_WINDOW_RESERVE <= PMEM_BASE);
+const _: () = assert!(PMEM_BASE + PMEM_MAX <= DISK_WINDOW_BASE);
+
+pub fn pmem_place(ipa_bits: u32, len: u64) -> Option<u64> {
+    (ipa_bits >= WINDOW_IPA_BITS && len != 0 && len <= PMEM_MAX).then_some(PMEM_BASE)
+}
 
 pub const HOST_PAGE: u64 = 16 << 10;
 
@@ -85,6 +93,15 @@ mod tests {
             disk_window(48, RAM_BASE + GIB, 1024 * GIB),
             Some((256 * GIB, 256 * GIB))
         );
+    }
+
+    #[test]
+    fn the_system_image_has_a_place_only_in_a_wide_space() {
+        assert_eq!(pmem_place(40, 212 << 20), Some(192 * GIB));
+        assert_eq!(pmem_place(48, 212 << 20), Some(192 * GIB));
+        assert_eq!(pmem_place(36, 212 << 20), None);
+        assert_eq!(pmem_place(40, 0), None);
+        assert_eq!(pmem_place(40, 65 * GIB), None);
     }
 
     #[test]

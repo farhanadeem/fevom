@@ -15,6 +15,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     case kubernetes = "Kubernetes"
     case builds = "Builds"
     case networks = "Networks"
+    case devices = "Devices"
     var id: String { rawValue }
     var title: String { self == .contexts ? "Remote Contexts" : rawValue }
     var symbol: String {
@@ -29,6 +30,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .kubernetes: "helm"
         case .builds: "hammer"
         case .networks: "point.3.connected.trianglepath.dotted"
+        case .devices: "cable.connector"
         }
     }
     var shortcut: Int? {
@@ -73,6 +75,7 @@ struct MainView: View {
                     sidebarRow(.builds)
                     sidebarRow(.volumes)
                     sidebarRow(.networks)
+                    sidebarRow(.devices)
                     sidebarRow(.files)
                 }
                 Section("Remote") { sidebarRow(.contexts) }
@@ -108,6 +111,7 @@ struct MainView: View {
                 case .kubernetes: KubernetesView()
                 case .builds: BuildsView()
                 case .networks: NetworksView()
+                case .devices: DevicesView()
                 }
             }
             .background(WorkspaceStyle.canvas)

@@ -143,6 +143,13 @@ impl Vm {
         })
     }
 
+    pub unsafe fn map_read_exec(&self, host: *mut u8, ipa: u64, len: u64) -> Result<()> {
+        let flags = (sys::HV_MEMORY_READ | sys::HV_MEMORY_EXEC) as u64;
+        check("hv_vm_map", unsafe {
+            sys::hv_vm_map(host.cast(), ipa, len as usize, flags)
+        })
+    }
+
     pub fn irq_chip(&self) -> Arc<dyn IrqChip> {
         Arc::new(Gic)
     }

@@ -33,3 +33,7 @@ func (n *Network) BindLow(proto string, family int, port uint16) (*os.File, erro
 	}
 	return f, nil
 }
+
+func (n *Network) AdminEnabled() bool {
+	return n.cfg != nil && n.cfg.Bool(api.KeyAdminEnabled)
+}

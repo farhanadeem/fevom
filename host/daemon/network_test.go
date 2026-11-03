@@ -310,8 +310,14 @@ func TestDirectAccessSaysWhyItIsOff(t *testing.T) {
 	f2, _, _, _, _ := direct(t, "level=0")
 	f2.client().VMStart(bg, api.StartParams{})
 	block = f2.network(func(b *api.NetworkStatus) bool { return b.DirectAccess == api.DirectOn })
-	if !block.Helper.Outdated || !strings.Contains(strings.Join(f2.d.hub.Status().Warnings, "\n"), "lacks a fix") {
+	if !block.Helper.Outdated || !strings.Contains(strings.Join(f2.d.hub.Status().Warnings, "\n"), "older than this build") {
 		t.Errorf("an older level: %+v", block)
+	}
+	f4, _, _, _, _ := direct(t, "version=1")
+	f4.client().VMStart(bg, api.StartParams{})
+	block = f4.network(func(b *api.NetworkStatus) bool { return b.DirectAccess == api.DirectOn })
+	if !block.Helper.Outdated || !strings.Contains(strings.Join(f4.d.hub.Status().Warnings, "\n"), "older than this build") {
+		t.Errorf("an older protocol: %+v", block)
 	}
 
 	f3 := newFixture(t)

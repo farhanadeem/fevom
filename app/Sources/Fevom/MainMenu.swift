@@ -30,6 +30,7 @@ enum MainMenu {
         var open: () -> Void
         var section: (SidebarItem) -> Void
         var newMachine: () -> Void
+        var copyDockerData: () -> Void
         var find: () -> Void
         var start: () -> Void
         var stop: () -> Void
@@ -57,6 +58,7 @@ enum MainMenu {
 
         let file = submenu(main, "File")
         file.addItem(item("New Machine…", "n", a.newMachine))
+        file.addItem(item("Copy Docker Data…", "", a.copyDockerData))
         file.addItem(item("Open Main Window", "0", a.open))
         file.addItem(.separator())
         file.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")

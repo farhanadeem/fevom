@@ -36,6 +36,11 @@ type rig struct {
 
 func newRig(t *testing.T, edit func(*api.InstallRecord)) *rig {
 	t.Helper()
+	return newRigUSB(t, edit, nil)
+}
+
+func newRigUSB(t *testing.T, edit func(*api.InstallRecord), usb privhelper.USB) *rig {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "bv.")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +59,7 @@ func newRig(t *testing.T, edit func(*api.InstallRecord)) *rig {
 	r.form = rec.ResolverForm
 	r.peer = privhelper.Peer{UID: os.Getuid(), PID: os.Getpid()}
 	r.srv, err = privhelper.New(privhelper.Config{
-		Record: rec, Root: r.root, Sys: r.sys,
+		Record: rec, Root: r.root, Sys: r.sys, USB: usb,
 		Now: func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
 		PeerOf: func(uc *net.UnixConn) (privhelper.Peer, error) {
 			real, err := privhelper.PeerOf(uc)

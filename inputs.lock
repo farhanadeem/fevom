@@ -8,16 +8,18 @@
 # deps       FILE  SHA256                       a language lock file, which pins each module or crate by checksum itself
 #                                             (Swift's Package.resolved pins each package by its git revision)
 # key        FILE  FINGERPRINT  SHA256  SOURCE  a signing key built into fev, which checks what it downloads
-# from FILE: source | linked | tool | image | fex | submodule | notice | channel | input | archive | fetch | inside
+# from FILE: source | linked | tool | image | fex | submodule | notice | channel | input | archive | fetch | inside | firmware
 #                                             a line of that lock file, unchanged
 #                                             (channel/input are debug-index.lock's pinned Nix data;
 #                                             archive/fetch/inside are guest/k8s/k3s.lock's: the airgap
-#                                             archive and k3s the guest fetches, the programs inside k3s)
+#                                             archive and k3s the guest fetches, the programs inside k3s;
+#                                             firmware is guest/usb/firmware.lock's: linux-firmware's files
+#                                             fev-init fetches for a USB device's driver)
 
 toolchain rust 1.99.0
 toolchain go 1.27.1
 toolchain swift 6.3.3
-toolchain xcode 26.6
+toolchain xcode 26.6 17F113
 
 kernel 7.2.9 b4c5dfbe51a364a6c7f03869200f88c8e1f77403539005f14b7fc6bc91b8d8ba
 
@@ -120,6 +122,33 @@ inside k3s iproute2 6.14.0 GPL-2.0-or-later k3s-root-v0.15.2
 inside k3s slirp4netns 1.3.1 GPL-2.0-or-later k3s-root-v0.15.2
 inside k3s util-linux 2.40.2 GPL-2.0-or-later k3s-root-v0.15.2
 inside k3s pigz 2.8 Zlib k3s-root-v0.15.2
+
+# from guest/usb/firmware.lock
+firmware 737850aaf66ca13f82e0f5ca5e758f606f840c2f23c291350ab916bbf88e6f75 72812 ath9k_htc/htc_7010-1.4.0.fw
+firmware 78f7d592a95b419a02fde7440f30c606fc31a871cf0ce150ced40d4857173eb0 51008 ath9k_htc/htc_9271-1.4.0.fw
+firmware a276c06c2b772adb50b86639d33c82824ff4c21d617feb78caea74c040b873f6 92192 mediatek/WIFI_MT7961_patch_mcu_1_2_hdr.bin
+firmware b94217a951518a9c14095765f367bc5dd7698f2dc033941d6f18fc2ebd6a2ab9 792036 mediatek/WIFI_RAM_CODE_MT7961_1.bin
+firmware 251b8918391eac6415d60dca239e415aad0177e885376f2a17782e64fcbbe317 8192 rt2870.bin
+firmware 7d4f422ec0e8141576c1b486fe6b7c6ce8ec9ea1f650815fd4058878c038366d 1768 rtl_nic/rtl8153a-2.fw
+firmware c7099a1b0fc80e02ff7276aacbb08b5771e2f5c763fb76a7a8df3a89d58d8208 1440 rtl_nic/rtl8153a-3.fw
+firmware 99a05414fc0ae3b99a453d73b5cae90bfa6d371320f78011fc58cb03a33e2a09 1184 rtl_nic/rtl8153a-4.fw
+firmware 137c9c752e8648ecfcf3b74ffc7d675c098145c222e2969721e6257af31716bc 1880 rtl_nic/rtl8153b-2.fw
+firmware bbe5f74bd2625b71c9a70e0588472ef670b5eeb65f83b1202cd25b3381720a3f 832 rtl_nic/rtl8153c-1.fw
+firmware 7b50f4a307bde7b3f384935537c4d9705457fa42613eb0003ffbc4e19461a1e0 4024 rtl_nic/rtl8156a-2.fw
+firmware 5a3b21e27305876af8eac4b9bd11a821487b338e4ac1b58b8be8d23467d3f91f 5776 rtl_nic/rtl8156b-2.fw
+firmware 2ff74315287529dec2e50eb57d6e0c97d2116f28ae166773ccdf93b6360000c4 15262 rtlwifi/rtl8188eufw.bin
+firmware e6189d6d7032b83f0ed4284629c43db66262449a866f33fd329e611239f62e1f 21020 rtlwifi/rtl8188fufw.bin
+firmware 32846065b017c8b1d2d448e8c0ea2f5e741424809be49f2c6a6261339cd0b0cf 16126 rtlwifi/rtl8192cufw_A.bin
+firmware 479e5e6732b0e07cfcab4cc190b8c30465c0b7f8c0ed22d742bedd4412cbcf2a 16096 rtlwifi/rtl8192cufw_B.bin
+firmware c083f2db36ef33d0ffffc979aba1d40f55fa9dc38dce50f26e0108a21c080286 16126 rtlwifi/rtl8192cufw_TMSC.bin
+firmware b15bc955fba2fc3abc093affe62c9f7284a0b84d4f13f8ce55366488dc9aad8b 32286 rtlwifi/rtl8192eu_nic.bin
+firmware 3001f8b50176ede76d0cde20c7c7ff84ebe12331049e65e1a1a768b1d45b74de 31136 rtlwifi/rtl8192fufw.bin
+firmware 5601323d5840f81aae228545ef6a7285afefcc0979c286a296e3ec731d67177d 23750 rtlwifi/rtl8710bufw_SMIC.bin
+firmware ca3701b33c715136d818fd7fc95ef851c30f2fd9d5e265781094c7234fc7da01 22654 rtlwifi/rtl8710bufw_UMC.bin
+firmware d63e39f41dd726b3a833e64fea44696c7b74ad595d31dcaae509b17d247f125c 22172 rtlwifi/rtl8723aufw_A.bin
+firmware 850374b96076ab4b854ee9dc42ef57f9bd6b24493b74ba6b609c690d17f1c552 24118 rtlwifi/rtl8723aufw_B.bin
+firmware a24af5491dbfa3937633049fc66576ed478dec60e7676263f00a2ce9dd22c25b 19200 rtlwifi/rtl8723aufw_B_NoBT.bin
+firmware a52b5a7be4841b4b2839eddf5122b3300a3610866abe4bb3c3c9e444c8ab7969 32108 rtlwifi/rtl8723bu_nic.bin
 
 # from tools/licenses/notices.lock
 notice mac/docker-tools/docker/LICENSE 29.9.0 2d81ea060825006fc8f3fe28aa5dc0ffeb80faf325b612c955229157b8c10dc0 https://raw.githubusercontent.com/docker/cli/v29.9.0/LICENSE

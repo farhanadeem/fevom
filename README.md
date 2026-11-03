@@ -31,7 +31,8 @@ tool.
 curl -fsSL https://github.com/farhanadeem/fevom/releases/latest/download/install.sh | sh
 ```
 
-It downloads the latest release, checks it, installs Fevom in `/Applications` and opens it.
+It downloads the latest release's disk image, checks its SHA-256 (which catches a broken
+download), installs Fevom in `/Applications` and opens it.
 Fevom keeps itself up to date.
 
 Or download the disk image from the [releases](https://github.com/farhanadeem/fevom/releases)
@@ -64,7 +65,9 @@ More:
 - [Names and HTTPS](docs/user/names-and-https.md)
 - [The admin helper](docs/user/admin-helper.md): reaching containers by their own addresses
 - [Proxies](docs/user/proxy.md)
+- [USB devices](docs/user/usb.md): serial ports and security keys shared, other devices given to Linux
 - [Updates](docs/user/updates.md)
+- [Copying Docker data from another engine](docs/user/migrate.md)
 
 ## Layout
 

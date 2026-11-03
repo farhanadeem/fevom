@@ -13,11 +13,32 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"fev/guest/internal/sparsetar"
 )
 
 func Unpack(root int, r io.Reader) (int, []string, error) {
 	u := &unpacker{root: root}
-	n, err := u.tar(tar.NewReader(r))
+	n, err := u.tar(entriesOf(r))
+	return n, u.warnings, err
+}
+
+type Entries interface {
+	Next() (*tar.Header, error)
+	io.Reader
+}
+
+func entriesOf(r io.Reader) Entries {
+	if e, ok := r.(Entries); ok {
+		return e
+	}
+	return tar.NewReader(r)
+}
+
+func UnpackUncached(root int, r io.Reader) (int, []string, error) {
+	u := &unpacker{root: root, drop: newDropper()}
+	n, err := u.tar(entriesOf(r))
+	u.drop.close()
 	return n, u.warnings, err
 }
 
@@ -30,6 +51,7 @@ type unpacker struct {
 	root     int
 	dirs     []*tar.Header
 	warnings []string
+	drop     *dropper
 }
 
 func clean(name string) (string, error) {
@@ -57,7 +79,7 @@ func (u *unpacker) parent(rel string) (int, string, error) {
 	return fd, base, err
 }
 
-func (u *unpacker) tar(r *tar.Reader) (int, error) {
+func (u *unpacker) tar(r Entries) (int, error) {
 	n := 0
 	for {
 		h, err := r.Next()
@@ -121,14 +143,23 @@ func (u *unpacker) entry(h *tar.Header, r io.Reader) error {
 		}
 		u.dirs = append(u.dirs, h)
 		return nil
-	case tar.TypeReg:
+	case tar.TypeReg, tar.TypeGNUSparse:
 		fd, err := unix.Openat(dfd, base, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return err
 		}
 		f := os.NewFile(uintptr(fd), base)
-		_, err = io.Copy(f, r)
-		f.Close()
+		var n int64
+		if sparsetar.IsSparse(h) {
+			n, err = sparsetar.CopyHoles(f, r, h.Size)
+		} else {
+			n, err = io.Copy(f, r)
+		}
+		if err != nil || n == 0 || u.drop == nil {
+			f.Close()
+		} else {
+			u.drop.add(f, n)
+		}
 		if err != nil {
 			return err
 		}
@@ -252,4 +283,58 @@ func (u *unpacker) overlay(dir string) ([]string, error) {
 		return err
 	})
 	return written, err
+}
+
+const (
+	dropWindowBytes = 32 << 20
+	dropWindowFiles = 256
+)
+
+type dropper struct {
+	files chan dropFile
+	done  chan struct{}
+}
+
+type dropFile struct {
+	f    *os.File
+	size int64
+}
+
+func newDropper() *dropper {
+	d := &dropper{files: make(chan dropFile, 64), done: make(chan struct{})}
+	go d.run()
+	return d
+}
+
+func (d *dropper) add(f *os.File, size int64) { d.files <- dropFile{f, size} }
+
+func (d *dropper) close() {
+	close(d.files)
+	<-d.done
+}
+
+func (d *dropper) run() {
+	defer close(d.done)
+	var window []dropFile
+	var held int64
+	drop := func() {
+		f := window[0]
+		window = window[1:]
+		held -= f.size
+		fd := int(f.f.Fd())
+		unix.SyncFileRange(fd, 0, 0, unix.SYNC_FILE_RANGE_WAIT_BEFORE|unix.SYNC_FILE_RANGE_WRITE|unix.SYNC_FILE_RANGE_WAIT_AFTER)
+		unix.Fadvise(fd, 0, 0, unix.FADV_DONTNEED)
+		f.f.Close()
+	}
+	for f := range d.files {
+		unix.SyncFileRange(int(f.f.Fd()), 0, 0, unix.SYNC_FILE_RANGE_WRITE)
+		window = append(window, f)
+		held += f.size
+		for len(window) > dropWindowFiles || held > dropWindowBytes {
+			drop()
+		}
+	}
+	for len(window) > 0 {
+		drop()
+	}
 }

@@ -1,0 +1,9 @@
+{
+  "method": "stream.request",
+  "notification": true,
+  "params": {
+    "token": "5e6f708192a3b4c5d6e7f8091a2b3c4d",
+    "service": "serial",
+    "port": "cu.usbserial-A50285BI"
+  }
+}

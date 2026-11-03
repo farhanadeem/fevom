@@ -86,7 +86,7 @@ func installedServer() (*privhelper.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return privhelper.New(privhelper.Config{Record: r, Sys: privhelper.Darwin{}, Logf: privhelper.SystemLog})
+	return privhelper.New(privhelper.Config{Record: r, Sys: privhelper.Darwin{}, USB: privhelper.DarwinUSB{}, Logf: privhelper.SystemLog})
 }
 
 func serve() error {
@@ -141,7 +141,7 @@ func foreground(args []string) error {
 	if err != nil {
 		return err
 	}
-	srv, err := privhelper.New(privhelper.Config{Record: r, AllowUID: *allow, Root: *root, Sys: privhelper.Darwin{}, Logf: stderrLog})
+	srv, err := privhelper.New(privhelper.Config{Record: r, AllowUID: *allow, Root: *root, Sys: privhelper.Darwin{}, USB: privhelper.DarwinUSB{}, Logf: stderrLog})
 	if err != nil {
 		return err
 	}

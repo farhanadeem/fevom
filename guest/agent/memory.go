@@ -29,7 +29,8 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 	s.reclaim.Lock()
 	defer s.reclaim.Unlock()
 	start := time.Now()
-	idle, own, live, err := s.Sys.IdleCache()
+	busy := s.ops.busy()
+	idle, own, live, err := s.Sys.IdleCache(busy)
 	if err != nil {
 		return nil, failed(err)
 	}
@@ -58,11 +59,11 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 	if atFloor {
 		r.Skipped = api.ReclaimSkippedFloor
 	} else {
-		if err := s.Sys.ReclaimIdle(idle - keep); err != nil {
+		if err := s.Sys.ReclaimIdle(idle-keep, busy); err != nil {
 			s.Log.Logf(logbuf.Warning, "agent: memory reclaim for %q failed: %v", st.client, err)
 			return nil, failed(err)
 		}
-		if left, _, _, err := s.Sys.IdleCache(); err == nil {
+		if left, _, _, err := s.Sys.IdleCache(busy); err == nil {
 			r.FileAfterBytes = min(left, idle)
 		}
 		r.ReclaimedBytes = r.FileBeforeBytes - r.FileAfterBytes
@@ -83,10 +84,10 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 	if r.ReclaimedBytes > 0 || r.TrimmedBytes > 0 {
 		trim := ""
 		if p.Running {
-			trim = fmt.Sprintf("; trimmed %d MiB of idle running containers' cache (%d running, %d MiB left that a later trim could take)",
+			trim = fmt.Sprintf("; trimmed %d MiB of idle running containers' and machines' cache (%d running, %d MiB left that a later trim could take)",
 				r.TrimmedBytes>>20, r.Running, r.ColdBytes>>20)
 		}
-		s.Log.Logf(logbuf.Info, "agent: reclaimed %d MiB of cache for %q in %.0f ms (%d MiB left, %d MiB held by running containers; floor %d MiB)%s",
+		s.Log.Logf(logbuf.Info, "agent: reclaimed %d MiB of cache for %q in %.0f ms (%d MiB left, %d MiB held by running containers and machines; floor %d MiB)%s",
 			r.ReclaimedBytes>>20, st.client, r.DurationMS, r.FileAfterBytes>>20, live>>20, floor, trim)
 	}
 	return r, nil
@@ -159,7 +160,7 @@ func (s *Server) trimRunning(r *api.Reclaimed) {
 	runs, err := s.Sys.RunningCache()
 	if err != nil {
 		if !errors.Is(err, ErrNotImplemented) {
-			s.Log.Logf(logbuf.Warning, "agent: running containers' cache could not be read: %v", err)
+			s.Log.Logf(logbuf.Warning, "agent: running containers' and machines' cache could not be read: %v", err)
 		}
 		return
 	}

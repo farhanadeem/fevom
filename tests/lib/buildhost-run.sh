@@ -20,9 +20,9 @@ export FEV_BUILD_ID
 bin=$dir/bin
 home=$dir/home
 mkdir -p "$bin" "$home"
-(cd "$root/vmm" && { "$cargo" build --release --quiet --offline -p fevvm 2>/dev/null || "$cargo" build --release --quiet -p fevvm; })
+CARGO=$cargo "$root/tools/build-vmm.sh" --offline
+rm -f "$bin/fevvm"
 cp "$root/vmm/target/release/fevvm" "$bin/fevvm"
-"$root/tools/sign-dev.sh" "$bin/fevvm" >/dev/null
 FEV_HOST_OUT=$bin "$root/host/build.sh" >/dev/null
 FEV_GUEST_OUT=$bin "$root/guest/build.sh" >/dev/null
 cp "$kernel" "$bin/Image"

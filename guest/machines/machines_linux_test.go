@@ -4,11 +4,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -136,6 +138,70 @@ func TestUnpackKeepsWhatTheImageSays(t *testing.T) {
 	}
 	if m, uid := mode("home/u/f"); m.Perm() != 0o640 || uid != 1000 {
 		t.Errorf("a template's file: %v uid %d", m, uid)
+	}
+}
+
+func TestUnpackLetsGoOfWhatItWrote(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root")
+	}
+	dir := t.TempDir()
+	fds := func() int {
+		ents, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ents)
+	}
+	files := dropWindowFiles + 50
+	size := dropWindowBytes / 200
+	body := func(i int) string { return strings.Repeat(string(rune('a'+i%26)), size-i) }
+	entries := []entry{{h: tar.Header{Name: "d/", Typeflag: tar.TypeDir, Mode: 0o755}}}
+	for i := range files {
+		entries = append(entries, entry{h: tar.Header{Name: fmt.Sprintf("d/f%d", i), Typeflag: tar.TypeReg, Mode: 0o644}, body: body(i)})
+	}
+	entries = append(entries, entry{h: tar.Header{Name: "d/empty", Typeflag: tar.TypeReg, Mode: 0o644}})
+	root, archive := rootFd(t, dir), tarOf(t, entries)
+	before := fds()
+	n, _, err := UnpackUncached(root, archive)
+	if err != nil || n != files+2 {
+		t.Fatalf("%d entries, %v", n, err)
+	}
+	if after := fds(); after != before {
+		t.Errorf("%d descriptors open before the unpack, %d after", before, after)
+	}
+	resident, pages := 0, 0
+	for i := range 50 {
+		f, err := os.Open(filepath.Join(dir, "d", fmt.Sprintf("f%d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := unix.Mmap(int(f.Fd()), 0, size-i, unix.PROT_READ, unix.MAP_SHARED)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		vec := make([]byte, (len(m)+os.Getpagesize()-1)/os.Getpagesize())
+		if _, _, e := unix.Syscall(unix.SYS_MINCORE, uintptr(unsafe.Pointer(&m[0])), uintptr(len(m)), uintptr(unsafe.Pointer(&vec[0]))); e != 0 {
+			t.Fatal(e)
+		}
+		for _, v := range vec {
+			resident += int(v & 1)
+		}
+		pages += len(vec)
+		unix.Munmap(m)
+	}
+	var fs unix.Statfs_t
+	unix.Statfs(dir, &fs)
+	t.Logf("%d of the first 50 files' %d pages still cached (filesystem type %#x)", resident, pages, fs.Type)
+	for i := range files {
+		got, err := os.ReadFile(filepath.Join(dir, "d", fmt.Sprintf("f%d", i)))
+		if err != nil || string(got) != body(i) {
+			t.Fatalf("f%d: %d bytes, %v", i, len(got), err)
+		}
+	}
+	if st, err := os.Stat(filepath.Join(dir, "d/empty")); err != nil || st.Size() != 0 {
+		t.Errorf("the empty file: %v", err)
 	}
 }
 

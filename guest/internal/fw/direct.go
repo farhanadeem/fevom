@@ -3,6 +3,7 @@ package fw
 import (
 	"fmt"
 	"net/netip"
+	"reflect"
 	"strings"
 )
 
@@ -118,22 +119,14 @@ func (d Direct) script(now Tables, f family) string {
 			b.WriteString(jump + "\n")
 		}
 	}
-	web := func(addr netip.Addr) {
-		if !d.Web {
-			return
-		}
-		fmt.Fprintf(&b, "-A %s -d %s -p tcp -m tcp --dport 80 -j REDIRECT --to-ports %d\n", NamesChain, host(addr), d.WebHTTP)
-		if d.HTTPS {
-			fmt.Fprintf(&b, "-A %s -d %s -p tcp -m tcp --dport 443 -j REDIRECT --to-ports %d\n", NamesChain, host(addr), d.WebHTTPS)
-		}
-	}
 	if f.index.IsValid() {
-		web(f.index)
+		for _, rule := range d.nameRules(NameTarget{Address: f.index}) {
+			b.WriteString("-A " + NamesChain + " " + rule + "\n")
+		}
 	}
 	for _, t := range f.targets {
-		web(t.Address)
-		if t.Target.IsValid() {
-			fmt.Fprintf(&b, "-A %s -d %s -j DNAT --to-destination %s\n", NamesChain, host(t.Address), t.Target)
+		for _, rule := range d.nameRules(t) {
+			b.WriteString("-A " + NamesChain + " " + rule + "\n")
 		}
 	}
 	if f.machines.IsValid() {
@@ -167,4 +160,78 @@ func (d Direct) script(now Tables, f family) string {
 	}
 	b.WriteString("COMMIT\n")
 	return b.String()
+}
+
+func (d Direct) nameRules(t NameTarget) []string {
+	var out []string
+	if d.Web {
+		out = append(out, fmt.Sprintf("-d %s -p tcp -m tcp --dport 80 -j REDIRECT --to-ports %d", host(t.Address), d.WebHTTP))
+		if d.HTTPS {
+			out = append(out, fmt.Sprintf("-d %s -p tcp -m tcp --dport 443 -j REDIRECT --to-ports %d", host(t.Address), d.WebHTTPS))
+		}
+	}
+	if t.Target.IsValid() {
+		out = append(out, fmt.Sprintf("-d %s -j DNAT --to-destination %s", host(t.Address), t.Target))
+	}
+	return out
+}
+
+func (d Direct) NamesUpdate(was Direct) (script string, ok bool) {
+	return d.namesUpdate(was, d.Names, d.Targets, was.Targets)
+}
+
+func (d Direct) NamesUpdate6(was Direct) (script string, ok bool) {
+	if !d.TunnelMac6.IsValid() {
+		return "", d.sameButTargets(was)
+	}
+	return d.namesUpdate(was, d.Names6, d.Targets6, was.Targets6)
+}
+
+func (d Direct) sameButTargets(was Direct) bool {
+	d.Targets, d.Targets6, was.Targets, was.Targets6 = nil, nil, nil, nil
+	return reflect.DeepEqual(d, was)
+}
+
+func (d Direct) namesUpdate(was Direct, names netip.Prefix, now, before []NameTarget) (string, bool) {
+	if !d.sameButTargets(was) || !names.IsValid() {
+		return "", false
+	}
+	group := func(ts []NameTarget) (map[netip.Addr][]string, bool) {
+		m := map[netip.Addr][]string{}
+		for _, t := range ts {
+			if _, dup := m[t.Address]; dup {
+				return nil, false
+			}
+			m[t.Address] = d.nameRules(t)
+		}
+		return m, true
+	}
+	old, ok1 := group(before)
+	cur, ok2 := group(now)
+	if !ok1 || !ok2 {
+		return "", false
+	}
+	same := func(a, b []string) bool { return strings.Join(a, "\n") == strings.Join(b, "\n") }
+	var b strings.Builder
+	for _, t := range before {
+		if r, kept := cur[t.Address]; !kept || !same(r, old[t.Address]) {
+			for _, rule := range old[t.Address] {
+				b.WriteString("-D " + NamesChain + " " + rule + "\n")
+			}
+		}
+	}
+	for _, t := range now {
+		if r, had := old[t.Address]; !had || !same(r, cur[t.Address]) {
+			for _, rule := range cur[t.Address] {
+				b.WriteString("-A " + NamesChain + " " + rule + "\n")
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return "", true
+	}
+	for _, chain := range []string{"PREROUTING", "OUTPUT"} {
+		fmt.Fprintf(&b, "-D %s -d %s -j %s\n-I %s 1 -d %s -j %s\n", chain, names.Masked(), NamesChain, chain, names.Masked(), NamesChain)
+	}
+	return "*nat\n" + b.String() + "COMMIT\n", true
 }

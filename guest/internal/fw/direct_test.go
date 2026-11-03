@@ -2,6 +2,8 @@ package fw
 
 import (
 	"net/netip"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -322,5 +324,136 @@ func TestTheMacsNAT64AddressIsLetInAsTheMacsOwn(t *testing.T) {
 		"-A POSTROUTING -j FEV-MACHINES\n-A POSTROUTING -s 198.19.3.1/32 -j FEV-DIRECT\n-A POSTROUTING -s 198.19.3.3/32 -j FEV-DIRECT", 1)
 	if s := direct6().Script(ParseSave(applied)); strings.Contains(s, "-I INPUT") || strings.Contains(s, "-A POSTROUTING") || strings.Contains(s, "-A DOCKER-USER") {
 		t.Errorf("made again:\n%s", s)
+	}
+}
+
+func namesChainAfter(t *testing.T, script, update string) map[string][]string {
+	t.Helper()
+	var chain []string
+	for _, l := range strings.Split(script, "\n") {
+		if r, ok := strings.CutPrefix(l, "-A "+NamesChain+" "); ok {
+			chain = append(chain, r)
+		}
+	}
+	for _, l := range strings.Split(update, "\n") {
+		if r, ok := strings.CutPrefix(l, "-D "+NamesChain+" "); ok {
+			i := slices.Index(chain, r)
+			if i < 0 {
+				t.Fatalf("a delete of a rule that is not there: %q", r)
+			}
+			chain = slices.Delete(chain, i, i+1)
+		} else if r, ok := strings.CutPrefix(l, "-A "+NamesChain+" "); ok {
+			chain = append(chain, r)
+		}
+	}
+	by := map[string][]string{}
+	for _, r := range chain {
+		addr := strings.Fields(r)[1]
+		by[addr] = append(by[addr], r)
+	}
+	return by
+}
+
+func TestAContainersStartOrStopChangesOnlyItsNamesRules(t *testing.T) {
+	for _, web := range []bool{false, true} {
+		was := direct()
+		was.Web = web
+		d := was
+		d.Targets = []NameTarget{
+			{Address: netip.MustParseAddr("198.19.4.2"), Target: netip.MustParseAddr("198.19.2.9")},
+			{Address: netip.MustParseAddr("198.19.4.4"), Target: netip.MustParseAddr("198.19.2.4")},
+		}
+		up, ok := d.NamesUpdate(was)
+		if !ok {
+			t.Fatalf("web %v: no update for a change of names alone", web)
+		}
+		for _, want := range []string{
+			"-D FEV-NAMES -d 198.19.4.2/32 -j DNAT --to-destination 198.19.2.2\n",
+			"-D FEV-NAMES -d 198.19.4.3/32 -j DNAT --to-destination 198.19.65.2\n",
+			"-A FEV-NAMES -d 198.19.4.2/32 -j DNAT --to-destination 198.19.2.9\n",
+			"-A FEV-NAMES -d 198.19.4.4/32 -j DNAT --to-destination 198.19.2.4\n",
+			"-D PREROUTING -d 198.19.4.0/22 -j FEV-NAMES\n-I PREROUTING 1 -d 198.19.4.0/22 -j FEV-NAMES\n",
+			"-D OUTPUT -d 198.19.4.0/22 -j FEV-NAMES\n-I OUTPUT 1 -d 198.19.4.0/22 -j FEV-NAMES\n",
+		} {
+			if !strings.Contains(up, want) {
+				t.Errorf("web %v: missing %q in:\n%s", web, want, up)
+			}
+		}
+		if !strings.HasPrefix(up, "*nat\n") || !strings.HasSuffix(up, "COMMIT\n") || strings.Count(up, "COMMIT") != 1 || strings.Contains(up, "\n:") || strings.Contains(up, "198.19.4.1/32") {
+			t.Errorf("web %v: not the names' rules alone:\n%s", web, up)
+		}
+		if web && !strings.Contains(up, "-D FEV-NAMES -d 198.19.4.3/32 -p tcp -m tcp --dport 443 -j REDIRECT --to-ports 15443\n") {
+			t.Errorf("a gone name's web ports left:\n%s", up)
+		}
+		got := namesChainAfter(t, was.Script(ParseSave(dockerOnly)), up)
+		want := namesChainAfter(t, d.Script(ParseSave(dockerOnly)), "")
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("web %v: the update leaves\n%v\nwhere Script makes\n%v", web, got, want)
+		}
+	}
+}
+
+func TestAnythingButTheNamesTakesTheWholeRules(t *testing.T) {
+	was := direct()
+	if up, ok := was.NamesUpdate(direct()); !ok || up != "" {
+		t.Errorf("the same set: %v %q", ok, up)
+	}
+	for name, change := range map[string]func(*Direct){
+		"web":      func(d *Direct) { d.Web = true },
+		"https":    func(d *Direct) { d.HTTPS = false },
+		"machines": func(d *Direct) { d.MachineTargets = []netip.Addr{netip.MustParseAddr("198.19.0.10")} },
+		"unredirected": func(d *Direct) {
+			d.Unredirected = map[netip.AddrPort]bool{netip.MustParseAddrPort("198.19.0.10:80"): true}
+		},
+		"uplink": func(d *Direct) { d.Uplink = "eth1" },
+		"twice":  func(d *Direct) { d.Targets = append(d.Targets, d.Targets[0]) },
+	} {
+		d := direct()
+		change(&d)
+		if _, ok := d.NamesUpdate(was); ok {
+			t.Errorf("%s: updated rather than made again", name)
+		}
+	}
+}
+
+func TestTheIPv6NamesAreUpdatedTheSameWay(t *testing.T) {
+	was := direct6()
+	d := direct6()
+	d.Targets6 = d.Targets6[1:]
+	d.Targets6 = append(d.Targets6, NameTarget{Address: netip.MustParseAddr("fd5b:6e2a:91c0:3::c613:404")})
+	up, ok := d.NamesUpdate6(was)
+	if !ok {
+		t.Fatal("no update")
+	}
+	for _, want := range []string{
+		"-D FEV-NAMES -d fd5b:6e2a:91c0:3::c613:402/128 -j DNAT --to-destination fd5b:6e2a:91c0:100::2\n",
+		"-A FEV-NAMES -d fd5b:6e2a:91c0:3::c613:404/128 -p tcp -m tcp --dport 80 -j REDIRECT --to-ports 15080\n",
+		"-I PREROUTING 1 -d fd5b:6e2a:91c0:3::/64 -j FEV-NAMES\n",
+	} {
+		if !strings.Contains(up, want) {
+			t.Errorf("missing %q in:\n%s", want, up)
+		}
+	}
+	if strings.Contains(up, "c613:403") || strings.Contains(up, "198.19.") {
+		t.Errorf("more than the names that changed:\n%s", up)
+	}
+	got := namesChainAfter(t, was.Script6(ParseSave(dockerOnly6)), up)
+	if want := namesChainAfter(t, d.Script6(ParseSave(dockerOnly6)), ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("the update leaves\n%v\nwhere Script6 makes\n%v", got, want)
+	}
+	if up, ok := direct().NamesUpdate6(direct()); !ok || up != "" {
+		t.Errorf("no IPv6: %v %q", ok, up)
+	}
+}
+
+func TestABridgeIsMentionedOnceDockerdHasMadeItsRules(t *testing.T) {
+	now := ParseSave(dockerOnly)
+	for _, br := range []string{"docker0", "br-5a1b1016bcf4", "br-0c1d2e3f4a5b", "br-da3e845cdcf0"} {
+		if !now.Mentions("filter", br) {
+			t.Errorf("%s not mentioned", br)
+		}
+	}
+	if now.Mentions("filter", "br-ffffffffffff") || now.Mentions("filter", "DROP") {
+		t.Error("mentions what no rule takes as an interface")
 	}
 }

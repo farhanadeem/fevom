@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+LC_ALL=C
+export LC_ALL
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=

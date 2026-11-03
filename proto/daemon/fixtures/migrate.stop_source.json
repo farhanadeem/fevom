@@ -1,0 +1,14 @@
+{
+  "method": "migrate.stop_source",
+  "params": {
+    "source": "unix:///Users/ada/.colima/default/docker.sock"
+  },
+  "result": {
+    "id": "op-20261030T203000-b2c3d4e5f6a1",
+    "method": "migrate.stop_source",
+    "target": "unix:///Users/ada/.colima/default/docker.sock",
+    "state": "running",
+    "phase": "source",
+    "started": "2026-10-30T20:30:00Z"
+  }
+}

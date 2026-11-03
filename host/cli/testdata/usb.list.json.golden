@@ -1,0 +1,121 @@
+{
+  "devices": [
+    {
+      "bus_id": "01100000",
+      "path": "FT232R USB UART",
+      "manufacturer": "FTDI",
+      "serial_number": "A50285BI",
+      "bus_num": 1,
+      "dev_num": 2,
+      "speed": 2,
+      "vendor_id": 1027,
+      "product_id": 24577,
+      "bcd_device": 1536,
+      "class": 0,
+      "sub_class": 0,
+      "protocol": 0,
+      "configuration": 0,
+      "num_configurations": 1,
+      "interfaces": [
+        {
+          "class": 255,
+          "sub_class": 255,
+          "protocol": 255
+        }
+      ],
+      "category": "serial",
+      "state": "forwarded",
+      "serial_ports": [
+        "/dev/cu.usbserial-A50285BI"
+      ]
+    },
+    {
+      "bus_id": "01200000",
+      "path": "DataTraveler 3.0",
+      "manufacturer": "Kingston",
+      "serial_number": "E0D55EA574E8F3B0A90E0A29",
+      "bus_num": 1,
+      "dev_num": 3,
+      "speed": 5,
+      "vendor_id": 2385,
+      "product_id": 5734,
+      "bcd_device": 272,
+      "class": 0,
+      "sub_class": 0,
+      "protocol": 0,
+      "configuration": 0,
+      "num_configurations": 1,
+      "interfaces": [
+        {
+          "class": 8,
+          "sub_class": 6,
+          "protocol": 80
+        }
+      ],
+      "category": "massStorage",
+      "state": "attached",
+      "port": 16,
+      "linux_bus_id": "4-1",
+      "drivers": [
+        "usb-storage"
+      ],
+      "nodes": [
+        "bus/usb/004/002",
+        "sda",
+        "sda1"
+      ],
+      "remembered": true
+    },
+    {
+      "bus_id": "01300000",
+      "path": "YubiKey OTP+FIDO+CCID",
+      "manufacturer": "Yubico",
+      "serial_number": "",
+      "bus_num": 1,
+      "dev_num": 4,
+      "speed": 2,
+      "vendor_id": 4176,
+      "product_id": 1031,
+      "bcd_device": 1347,
+      "class": 0,
+      "sub_class": 0,
+      "protocol": 0,
+      "configuration": 0,
+      "num_configurations": 1,
+      "interfaces": [
+        {
+          "class": 3,
+          "sub_class": 1,
+          "protocol": 1
+        },
+        {
+          "class": 3,
+          "sub_class": 0,
+          "protocol": 0
+        },
+        {
+          "class": 11,
+          "sub_class": 0,
+          "protocol": 0
+        }
+      ],
+      "category": "securityKey",
+      "state": "forwarded",
+      "fido": true
+    }
+  ],
+  "ports": [
+    {
+      "port": 16,
+      "id": "01200000",
+      "state": "attached",
+      "speed": "super",
+      "busid": "4-1",
+      "nodes": [
+        "bus/usb/004/002",
+        "sda",
+        "sda1"
+      ]
+    }
+  ]
+}

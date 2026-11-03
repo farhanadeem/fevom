@@ -52,6 +52,9 @@ func newMachines(s *system) *machines.Runtime {
 				link.Notify(api.NotifyMachineState, st)
 			}
 			s.viewMachinesChanged()
+			if s.usb != nil {
+				s.usb.MachinesChanged(st.Name, st.State == api.MachineRunning && !st.Removed)
+			}
 		},
 	})
 }

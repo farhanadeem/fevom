@@ -1,0 +1,16 @@
+{
+  "method": "usb.attach",
+  "params": {
+    "id": "2-1.3",
+    "speed": "super",
+    "vendor": 1234,
+    "product": 61441,
+    "name": "fev storage gadget",
+    "devid": 131075,
+    "machine": "ubuntu"
+  },
+  "result": {
+    "id": 42,
+    "token": "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9"
+  }
+}

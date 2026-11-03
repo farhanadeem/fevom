@@ -47,14 +47,15 @@ type fakeOp struct {
 type machineTable struct {
 	a *Agent
 
-	mu       sync.Mutex
-	file     string
-	byName   map[string]*fakeMachine
-	kept     []api.ImageInfo
-	ops      map[uint64]*fakeOp
-	nextOp   uint64
-	creating map[string]bool
-	portSeq  uint64
+	mu                 sync.Mutex
+	file               string
+	byName             map[string]*fakeMachine
+	kept               []api.ImageInfo
+	ops                map[uint64]*fakeOp
+	nextOp             uint64
+	creating           map[string]bool
+	portSeq            uint64
+	quietStops, silent bool
 }
 
 type MachinesOptions struct {
@@ -64,13 +65,14 @@ type MachinesOptions struct {
 	CreateTime   time.Duration
 	CreateFail   string
 	StartingTime time.Duration
+	QuietStops   bool
 }
 
 func (a *Agent) SetMachines(o MachinesOptions) {
 	m := a.machines()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.file = o.File
+	m.file, m.quietStops = o.File, o.QuietStops
 	a.CreateTime, a.CreateFail, a.StartingTime = o.CreateTime, o.CreateFail, o.StartingTime
 	switch {
 	case o.NoBuilds:
@@ -244,6 +246,9 @@ func (m *machineTable) stateLocked(fm *fakeMachine, state string, change func(*a
 }
 
 func (m *machineTable) notifyLocked(st api.MachineState) {
+	if m.silent {
+		return
+	}
 	m.a.mu.Lock()
 	host := m.a.host
 	m.a.mu.Unlock()
@@ -360,6 +365,8 @@ func (a *Agent) machineCall(ctx context.Context, c *jsonrpc.Conn, method string,
 		}
 		return fm.Info, nil
 	case api.MethodMachineStop:
+		m.silent = m.quietStops
+		defer func() { m.silent = false }()
 		if fm.Info.State == api.MachineRunning {
 			m.stateLocked(fm, api.MachineStopping, nil)
 			m.stateLocked(fm, api.MachineStopped, func(i *api.MachineInfo) { i.LastExit = api.ExitStopped })
@@ -367,6 +374,8 @@ func (a *Agent) machineCall(ctx context.Context, c *jsonrpc.Conn, method string,
 		}
 		return fm.Info, nil
 	case api.MethodMachineDelete:
+		m.silent = m.quietStops
+		defer func() { m.silent = false }()
 		if fm.Info.State == api.MachineRunning {
 			m.stateLocked(fm, api.MachineStopping, nil)
 			m.stateLocked(fm, api.MachineStopped, func(i *api.MachineInfo) { i.LastExit = api.ExitStopped })
@@ -744,17 +753,31 @@ func (m *machineTable) importMachine(ctx context.Context, c *jsonrpc.Conn, p api
 		defer close(attached)
 		cr := &countReader{r: conn}
 		tr := tar.NewReader(cr)
+		isConfig := func(n string) bool {
+			return n == archiveConfig || (strings.HasPrefix(n, "_") && strings.HasSuffix(n, "/v1/config.json") && strings.Count(n, "/") == 2)
+		}
 		h, err := tr.Next()
-		for err == nil && h.Name != archiveConfig && strings.HasPrefix(h.Name, "_fev/") {
+		for err == nil && !isConfig(h.Name) && (h.Name == "." || h.Name == "./" || strings.HasPrefix(h.Name, "_")) {
 			h, err = tr.Next()
 		}
-		if err != nil || h.Name != archiveConfig {
+		if err != nil || !isConfig(h.Name) {
 			rerr = fmt.Errorf("the archive has no %s before its root", archiveConfig)
 			return
 		}
-		if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&config); err != nil {
+		var raw json.RawMessage
+		if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&raw); err != nil {
 			rerr = fmt.Errorf("%s: %v", archiveConfig, err)
 			return
+		}
+		var rec struct {
+			Record *struct {
+				Image struct{ Arch, Distro, Variant, Version string }
+			}
+		}
+		json.Unmarshal(raw, &config)
+		if json.Unmarshal(raw, &rec) == nil && rec.Record != nil {
+			i := rec.Record.Image
+			config.Image = api.ImageRef{Distro: i.Distro, Release: i.Version, Arch: i.Arch, Variant: i.Variant, Serial: "imported"}
 		}
 		for {
 			h, err := tr.Next()

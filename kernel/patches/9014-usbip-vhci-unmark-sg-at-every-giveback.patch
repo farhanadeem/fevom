@@ -1,0 +1,56 @@
+diff --git a/drivers/usb/usbip/vhci.h b/drivers/usb/usbip/vhci.h
+--- a/drivers/usb/usbip/vhci.h
++++ b/drivers/usb/usbip/vhci.h
+@@ -136,6 +136,12 @@
+ /* vhci_tx.c */
+ int vhci_tx_loop(void *data);
+ 
++static inline void vhci_sg_unmark(struct urb *urb)
++{
++	if (urb->num_sgs)
++		urb->transfer_flags &= ~URB_DMA_MAP_SG;
++}
++
+ static inline __u32 port_to_rhport(__u32 port)
+ {
+ 	return port % VHCI_HC_PORTS;
+diff --git a/drivers/usb/usbip/vhci_hcd.c b/drivers/usb/usbip/vhci_hcd.c
+--- a/drivers/usb/usbip/vhci_hcd.c
++++ b/drivers/usb/usbip/vhci_hcd.c
+@@ -939,6 +939,7 @@
+ 		 * Otherwise, we give back it here.
+ 		 */
+ 		usb_hcd_unlink_urb_from_ep(hcd, urb);
++		vhci_sg_unmark(urb);
+ 
+ 		spin_unlock_irqrestore(&vhci->lock, flags);
+ 		usb_hcd_giveback_urb(hcd, urb, urb->status);
+@@ -1004,6 +1005,7 @@
+ 		urb->status = -ENODEV;
+ 
+ 		usb_hcd_unlink_urb_from_ep(hcd, urb);
++		vhci_sg_unmark(urb);
+ 
+ 		list_del(&unlink->list);
+ 
+diff --git a/drivers/usb/usbip/vhci_rx.c b/drivers/usb/usbip/vhci_rx.c
+--- a/drivers/usb/usbip/vhci_rx.c
++++ b/drivers/usb/usbip/vhci_rx.c
+@@ -95,8 +95,7 @@
+ 	if (usbip_dbg_flag_vhci_rx)
+ 		usbip_dump_urb(urb);
+ 
+-	if (urb->num_sgs)
+-		urb->transfer_flags &= ~URB_DMA_MAP_SG;
++	vhci_sg_unmark(urb);
+ 
+ 	usbip_dbg_vhci_rx("now giveback urb %u\n", pdu->base.seqnum);
+ 
+@@ -170,6 +169,7 @@
+ 		/* If unlink is successful, status is -ECONNRESET */
+ 		urb->status = pdu->u.ret_unlink.status;
+ 		pr_info("urb->status %d\n", urb->status);
++		vhci_sg_unmark(urb);
+ 
+ 		spin_lock_irqsave(&vhci->lock, flags);
+ 		usb_hcd_unlink_urb_from_ep(vhci_hcd_to_hcd(vhci_hcd), urb);

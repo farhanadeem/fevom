@@ -150,7 +150,7 @@ func planSetup(u api.MachineUser, passwd, group string, sudoers map[string]strin
 	case groupNamed("wheel") != nil:
 		extra = append(extra, "wheel")
 	}
-	for _, g := range []string{"adm", "video", "staff"} {
+	for _, g := range []string{"adm", "audio", "dialout", "input", "plugdev", "staff", "uucp", "video"} {
 		if groupNamed(g) != nil {
 			extra = append(extra, g)
 		}

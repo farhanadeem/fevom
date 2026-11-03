@@ -19,6 +19,7 @@ func TestTheHelperLinksOnlyWhatItNeeds(t *testing.T) {
 		"fev/proto/netplan":           true,
 		"fev/proto/version":           true,
 		"fev/proto/contract":          true,
+		"fev/proto/usbip":             true,
 		"golang.org/x/sys/unix":       true,
 	}
 	var deps []string

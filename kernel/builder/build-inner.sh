@@ -162,6 +162,9 @@ build)
 	cp "$obj/arch/arm64/boot/Image" "$out/.Image$suffix.new"
 	mv "$out/.Image$suffix.new" "$out/Image$suffix"
 	cp "$obj/.config" "$out/config$suffix"
+	if [ -f "$obj/modules.builtin.modinfo" ]; then
+		tr '\0' '\n' <"$obj/modules.builtin.modinfo" | sed -n 's/^[^.]*\.firmware=//p' | sort -u >"$out/firmware$suffix"
+	fi
 	echo "built linux-$KERNEL_VERSION ($variant) in $((end - start)) s, Image $(stat -c %s "$out/Image$suffix") bytes, $(grep -c '=y$' "$out/config$suffix") options enabled, sha256 $(sha256sum "$out/Image$suffix" | cut -c1-16), headers archive $(sha256sum "$obj/kernel/kheaders_data.tar.xz" | cut -c1-16)"
 	;;
 clean)

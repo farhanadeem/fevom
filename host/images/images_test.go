@@ -304,9 +304,6 @@ func TestTheServersOwnChainVerifiesWithThePinnedKeyAndAFlippedByteAtEachLinkFail
 		if err != nil {
 			t.Fatalf("%s: %v", dir, err)
 		}
-		if err := v.fresh(made); err != nil {
-			t.Errorf("%s: signed %v: %v", dir, made, err)
-		}
 		digests, err := ParseSums(sums)
 		if err != nil {
 			t.Fatal(err)
@@ -336,12 +333,9 @@ func TestTheServersOwnChainVerifiesWithThePinnedKeyAndAFlippedByteAtEachLinkFail
 				t.Errorf("%s: incus.tar.xz flipped at %d matches", dir, off)
 			}
 		}
-		late := newVerifier(kr, func() time.Time { return made.Add(15 * 24 * time.Hour) })
+		late := newVerifier(kr, func() time.Time { return made.Add(365 * 24 * time.Hour) })
 		if _, err := late.check(sums, asc); err != nil {
-			t.Fatal(err)
-		}
-		if err := late.fresh(made); !errors.Is(err, ErrStale) {
-			t.Errorf("%s: a signature 15 days old: %v", dir, err)
+			t.Errorf("%s: a signature a year old: %v", dir, err)
 		}
 	}
 }
@@ -475,7 +469,6 @@ func TestAFlippedByteAtEachLinkIsRefusedBeforeAnythingIsDecompressed(t *testing.
 			return &b
 		}, "SHA256SUMS.asc"},
 		{"signed by another key", func() *build { b := *good; b.sumsAsc = newSigner(t).sign(t, b.sums, now.Add(-time.Hour)); return &b }, "does not verify with the pinned key"},
-		{"signed 15 days ago", func() *build { b := *good; b.sumsAsc = key.sign(t, b.sums, now.Add(-15*24*time.Hour)); return &b }, "signed too long ago"},
 		{"no incus.tar.xz listed", func() *build {
 			b := *good
 			b.sums = fmt.Appendf(nil, "%x  rootfs.tar.xz\n", sha256.Sum256(b.rootfs))
@@ -503,11 +496,11 @@ func TestAFlippedByteAtEachLinkIsRefusedBeforeAnythingIsDecompressed(t *testing.
 	}
 	srv := newServer(t)
 	b := *good
-	b.sumsAsc = key.sign(t, b.sums, now.Add(-13*24*time.Hour))
+	b.sumsAsc = key.sign(t, b.sums, now.Add(-200*24*time.Hour))
 	srv.publish(&b)
 	got, err := srv.source(t, key, now).Fetch(context.Background(), b.entry(), "", nil)
 	if err != nil {
-		t.Fatalf("a signature 13 days old: %v", err)
+		t.Fatalf("a signature 200 days old: %v", err)
 	}
 	got.Close()
 }

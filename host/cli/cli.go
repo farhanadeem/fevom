@@ -185,6 +185,7 @@ A docker command starts fev by itself. These commands manage it.`,
 		a.dockerCmd(),
 		a.debugCmd(),
 		a.k8sCmd(),
+		a.usbCmd(), a.serialCmd(),
 		a.updateCmd(),
 		a.uninstallCmd(),
 	)

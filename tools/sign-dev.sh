@@ -73,8 +73,23 @@ case "${1:-}" in
 	}
 	echo "fevd: $what"
 	;;
+--check-vmm)
+	[ $# -eq 2 ] || {
+		echo "usage: $0 --check-vmm BINARY" >&2
+		exit 2
+	}
+	codesign --verify --strict "$2" 2>/dev/null || {
+		echo "fevvm: the signature of $2 is not valid"
+		exit 1
+	}
+	codesign -d --entitlements - --xml "$2" 2>/dev/null | grep -q '<key>com.apple.security.hypervisor</key><true/>' || {
+		echo "fevvm: $2 lacks the hypervisor entitlement (tools/sign-dev.sh $2)"
+		exit 1
+	}
+	echo "fevvm: the hypervisor entitlement"
+	;;
 -*)
-	echo "usage: $0 BINARY... | --fevd BINARY | --check-fevd BINARY" >&2
+	echo "usage: $0 BINARY... | --fevd BINARY | --check-fevd BINARY | --check-vmm BINARY" >&2
 	exit 2
 	;;
 *)

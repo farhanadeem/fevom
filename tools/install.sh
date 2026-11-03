@@ -133,7 +133,7 @@ else
 		[ -n "${DOCKER_HOST:-}" ] && engine=$DOCKER_HOST
 		how="the one docker reaches"
 	fi
-	[ -n "$engine" ] || die "no Docker engine answers, and the kernel and the guest images are Linux builds that need one: start one (Docker, or an installed fev), or name one with FEV_BUILD_DOCKER_HOST=unix:///PATH; with none, take the built disk image instead (tools/dmg.sh)"
+	[ -n "$engine" ] || die "no Docker engine answers, and the kernel and the guest images are Linux builds that need one: start one (Docker, or an installed fev), or name one with FEV_BUILD_DOCKER_HOST=unix:///PATH; with none, install a release instead (README.md, Install)"
 	[ -n "$docker_cli" ] || die "no docker command for the Linux builds: put one on PATH"
 	say "engine: $engine ($how)"
 	FEV_BUILD_DOCKER_HOST=$engine

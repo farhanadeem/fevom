@@ -32,6 +32,7 @@ type machinesFixture struct {
 	mu       sync.Mutex
 	changes  []api.MachinesChanged
 	ops      map[string]api.Operation
+	progress map[string][]api.Operation
 	opEnded  chan api.Operation
 	machines chan api.MachinesChanged
 }
@@ -57,7 +58,7 @@ func machinesDaemon(t *testing.T, opts ...any) *machinesFixture {
 		fn(f)
 	}
 	f.start()
-	mf := &machinesFixture{fixture: f, m: m, ops: map[string]api.Operation{}, opEnded: make(chan api.Operation, 64), machines: make(chan api.MachinesChanged, 256)}
+	mf := &machinesFixture{fixture: f, m: m, ops: map[string]api.Operation{}, progress: map[string][]api.Operation{}, opEnded: make(chan api.Operation, 64), machines: make(chan api.MachinesChanged, 256)}
 	mf.c = f.client()
 	if _, _, err := mf.c.Subscribe(bg, api.Events{
 		Machine: func(mc api.Machine, removed bool) {
@@ -73,6 +74,7 @@ func machinesDaemon(t *testing.T, opts ...any) *machinesFixture {
 		Operation: func(op api.Operation) {
 			mf.mu.Lock()
 			mf.ops[op.ID] = op
+			mf.progress[op.ID] = append(mf.progress[op.ID], op)
 			mf.mu.Unlock()
 			if op.State != api.OperationRunning {
 				mf.opEnded <- op

@@ -53,11 +53,13 @@ func (m *stub) Start(h Host) error {
 			api.MethodStorageUsage, api.MethodStorageSalvage, api.MethodStorageCheck, api.MethodMemoryReclaim,
 			api.MethodDebugStart, api.MethodDebugStatus, api.MethodDebugReset,
 			api.MethodContextsList, api.MethodContextContainers, api.MethodContextImages,
+			api.MethodMigrateSources, api.MethodMigrateStartSource, api.MethodMigrateStopSource, api.MethodDockerMigrate,
 			api.MethodSSHInfo,
 			api.MethodHTTPSTrust,
 			api.MethodK8sStatus, api.MethodK8sEnable, api.MethodK8sDisable, api.MethodK8sReset,
 			api.MethodK8sWatch, api.MethodK8sUnwatch, api.MethodK8sGet, api.MethodK8sApply, api.MethodK8sUpdate,
-			api.MethodK8sScale, api.MethodK8sRestart, api.MethodK8sDelete, api.MethodK8sLogs, api.MethodK8sExec:
+			api.MethodK8sScale, api.MethodK8sRestart, api.MethodK8sDelete, api.MethodK8sLogs, api.MethodK8sExec,
+			api.MethodUSBList, api.MethodUSBInfo, api.MethodUSBAttach, api.MethodUSBDetach, api.MethodSerialList:
 			result := fx.Result
 			h.Handle(fx.Method, func(context.Context, json.RawMessage) (any, error) { return result, nil })
 		}
@@ -146,7 +148,7 @@ func TestTheDaemonAnswersEveryFixtureWithASchemaResult(t *testing.T) {
 				}
 				json.Unmarshal(result, &got)
 				json.Unmarshal(fx.Result, &want)
-				if len(got.Keys) != 33 || !reflect.DeepEqual(got.Keys, want.Keys) {
+				if len(got.Keys) != 36 || !reflect.DeepEqual(got.Keys, want.Keys) {
 					t.Errorf("config.describe returned %s, the fixture says %s", result, fx.Result)
 				}
 			}
@@ -384,7 +386,7 @@ func TestConfigurationThroughTheAPI(t *testing.T) {
 	h := f.watch(watcher)
 
 	values, err := c.ConfigList(bg)
-	if err != nil || len(values) != 33 || !values[api.KeyCPU].IsDefault || values[api.KeyMemoryMiB].Value != float64(8192) {
+	if err != nil || len(values) != 36 || !values[api.KeyCPU].IsDefault || values[api.KeyMemoryMiB].Value != float64(8192) {
 		t.Fatalf("config.list: %+v %v", values, err)
 	}
 	_, err = c.ConfigSet(bg, map[string]any{api.KeyCPU: 64})

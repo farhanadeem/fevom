@@ -188,7 +188,7 @@ func (t Tree) Look() (*Survey, error) {
 	if t.Machines != "" {
 		if n, err := fileOf(t.Machines); err == nil {
 			s.Total += n
-			s.rest(t.Machines, n, func(dir string) uint64 { return s.unit(dir, false, false) })
+			s.rest(t.Machines, n, func(dir string) uint64 { return s.unit(dir, false, true) })
 		}
 	}
 	for _, dir := range t.Others {
@@ -240,7 +240,7 @@ func (t Tree) lookEngine(s *Survey) error {
 	return nil
 }
 
-func (s *Survey) unit(dir string, own, container bool) uint64 {
+func (s *Survey) unit(dir string, own, trims bool) uint64 {
 	st, err := statOf(dir)
 	if err != nil {
 		return 0
@@ -251,7 +251,7 @@ func (s *Survey) unit(dir string, own, container bool) uint64 {
 		s.own = append(s.own, place{dir: dir, bytes: n})
 	case populated(dir):
 		s.Live += n
-		if container {
+		if trims {
 			usec, _ := cpuOf(dir)
 			s.Running = append(s.Running, Running{Dir: dir, InactiveBytes: st.inactive, ActiveBytes: st.active,
 				SlabBytes: st.slab, Refaults: st.refaults, CPUUsec: usec})

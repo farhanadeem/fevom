@@ -22,6 +22,7 @@ import (
 	"fev/host/daemon/config"
 	"fev/host/docker/vsock"
 	"fev/host/images"
+	"fev/host/migrate"
 	"fev/proto/agent"
 	api "fev/proto/daemon"
 	"fev/proto/jsonrpc"
@@ -500,29 +501,50 @@ func (m *Machines) importMachine(ctx context.Context, params json.RawMessage) (a
 		return nil, jsonrpc.Errorf(api.CodeFailed, "%s is not a file", path)
 	}
 	read := &countReader{r: f}
-	zr, err := zstd.NewReader(read)
+	a, err := migrate.OpenArchive(read)
 	if err != nil {
 		f.Close()
 		return nil, jsonrpc.Errorf(api.CodeFailed, "%s: %v", path, err)
 	}
+	zr := a
 	fail := func(format string, args ...any) (any, error) {
 		zr.Close()
 		f.Close()
 		return nil, jsonrpc.Errorf(api.CodeFailed, format, args...)
 	}
-	cfg, body, err := readArchiveConfig(zr, "a machine's")
-	if err != nil {
-		return fail("%s: %v", path, err)
-	}
-	if kind := string(cfg["kind"]); kind != "" && kind != "null" {
-		return fail("%s: this is not a machine's archive but a Docker volume's: fev docker volume import takes it", path)
-	}
 	var was struct {
 		Name  string    `json:"name"`
 		Image api.Image `json:"image"`
 	}
-	raw, _ := json.Marshal(cfg)
-	json.Unmarshal(raw, &was)
+	var body io.Reader
+	switch a.Shape {
+	case migrate.ShapeMachineRecord:
+		var rec struct {
+			Record struct {
+				Name  string
+				Image struct{ Arch, Distro, Variant, Version string }
+			}
+		}
+		raw, _ := json.Marshal(a.Meta)
+		json.Unmarshal(raw, &rec)
+		was.Name = rec.Record.Name
+		was.Image = api.Image{Distro: rec.Record.Image.Distro, Release: rec.Record.Image.Version, Arch: rec.Record.Image.Arch,
+			Variant: rec.Record.Image.Variant, Serial: "imported"}
+		body = a.Tar
+	case migrate.ShapeFev:
+		cfg, b, err := readArchiveConfig(a.Tar, "a machine's")
+		if err != nil {
+			return fail("%s: %v", path, err)
+		}
+		if kind := string(cfg["kind"]); kind != "" && kind != "null" {
+			return fail("%s: this is not a machine's archive but a Docker volume's: fev docker volume import takes it", path)
+		}
+		raw, _ := json.Marshal(cfg)
+		json.Unmarshal(raw, &was)
+		body = b
+	default:
+		return fail("%s: this is not a machine's archive: it holds files at its root, as a volume's does (fev docker volume import takes those)", path)
+	}
 	name := p.Name
 	if name == "" {
 		name = was.Name

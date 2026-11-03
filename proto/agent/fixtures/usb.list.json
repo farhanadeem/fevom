@@ -1,0 +1,38 @@
+{
+  "method": "usb.list",
+  "params": {},
+  "result": {
+    "ports": [
+      {
+        "port": 1,
+        "state": "attached",
+        "id": "1-2",
+        "speed": "high",
+        "vendor": 1234,
+        "product": 61440,
+        "name": "fev serial gadget",
+        "busid": "3-1",
+        "bus": 3,
+        "dev": 2,
+        "drivers": [
+          "cdc_acm",
+          "cdc_acm"
+        ],
+        "nodes": [
+          "bus/usb/003/002",
+          "ttyACM0"
+        ]
+      },
+      {
+        "port": 16,
+        "state": "attaching",
+        "id": "2-1.3",
+        "speed": "super",
+        "vendor": 1234,
+        "product": 61441,
+        "name": "fev storage gadget",
+        "machine": "ubuntu"
+      }
+    ]
+  }
+}

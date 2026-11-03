@@ -1,9 +1,42 @@
 #!/bin/sh
 set -eu
+LC_ALL=C
+export LC_ALL
+umask 022
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/dev-env.sh"
+die() {
+	echo "app/build.sh: $*" >&2
+	exit 1
+}
+
+release_src=/tmp/fev-app-release
+for a; do
+	[ "$a" = --release ] || continue
+	mkdir -m 700 "$release_src" 2>/dev/null || :
+	[ -d "$release_src" ] && [ ! -L "$release_src" ] && [ -O "$release_src" ] ||
+		die "$release_src is not a directory of yours: another user's release build made it (they can remove it), or something else is there"
+	case $(stat -f %Lp "$release_src") in
+	*[2367]? | *[2367]) die "$release_src is writable by others: remove it (rm -rf $release_src) and build again" ;;
+	esac
+	if [ "${FEV_APP_RELEASE_LOCK:-}" != "$release_src/.lock" ]; then
+		FEV_APP_RELEASE_LOCK=$release_src/.lock exec perl -MFcntl=:DEFAULT,:flock -e '
+			my $lock = shift;
+			sysopen(my $f, $lock, O_RDWR | O_CREAT | O_NOFOLLOW, 0600) or die "app/build.sh: $lock: $!\n";
+			(stat $f)[4] == $< or die "app/build.sh: $lock is not yours\n";
+			fcntl($f, F_SETFD, 0) or die "app/build.sh: $lock: $!\n";
+			unless (flock($f, LOCK_EX | LOCK_NB)) {
+				print STDERR "app/build.sh: another release build is in $lock: waiting for it\n";
+				flock($f, LOCK_EX) or die "app/build.sh: $lock: $!\n";
+			}
+			exec { $ARGV[0] } @ARGV or die "app/build.sh: $ARGV[0]: $!\n";
+		' "$release_src/.lock" /bin/sh "$here/build.sh" "$@"
+	fi
+	unset FEV_APP_RELEASE_LOCK
+	break
+done
 
 config=debug
 helpers=""
@@ -21,10 +54,6 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-die() {
-	echo "app/build.sh: $*" >&2
-	exit 1
-}
 if [ -z "$helpers" ] && [ -x "$root/host/out/fevd" ]; then
 	helpers=$root/host/out
 fi
@@ -37,20 +66,13 @@ cd "$here"
 [ -n "$opt" ] && [ "$config" = release ] && die "--optimized is a debug build's; --release is optimized already"
 src=$here
 if [ "$config" = release ]; then
-	src=/tmp/fev-app-release
-	lock=$src.lock
-	until mkdir "$lock" 2>/dev/null; do
-		pid=$(cat "$lock/pid" 2>/dev/null || true)
-		if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-			rm -rf "$lock"
-		else
-			sleep 1
-		fi
+	src=$release_src
+	rsync -r -l --checksum --delete --exclude /.build/ --exclude /out/ --exclude /.lock "$here/" "$src/"
+	for fw in "$src"/.build/artifacts/*/*/*.xcframework; do
+		[ -d "$fw" ] || continue
+		ls "$fw"/*/*.framework/Modules/module.modulemap >/dev/null 2>&1 || rm -rf "${fw:?}"
 	done
-	echo $$ >"$lock/pid"
-	trap 'rm -rf "$lock"' EXIT
-	mkdir -p "$src"
-	rsync -r -l -p --checksum --delete --exclude /.build/ --exclude /out/ "$here/" "$src/"
+	rm -rf "$src"/.build/*-apple-macosx/release/*.framework
 	ZERO_AR_DATE=1
 	export ZERO_AR_DATE
 fi
@@ -81,11 +103,15 @@ esac
 bundle_version=$build
 [ "$version" != 0.0 ] && bundle_version=$version
 sed -e "s/@BUILD@/$build/g" -e "s/@BUNDLEVERSION@/$bundle_version/g" -e "s/@VERSION@/$version/g" -e "s#<string>dev.fevom.app</string>#<string>$ident</string>#" "$here/Info.plist.in" > "$app/Contents/Info.plist"
-if [ -n "${FEV_UPDATE_FEED:-}" ] && [ "$config" = release ] && [ "$version" != 0.0 ]; then
-	case "$FEV_UPDATE_FEED" in https://*) ;; *) die "FEV_UPDATE_FEED is not https: $FEV_UPDATE_FEED" ;; esac
+feed=
+if [ "$config" = release ] && [ "$version" != 0.0 ] && [ -f "$root/tools/update/feed" ]; then
+	feed=$(cat "$root/tools/update/feed")
+	case "$feed" in https://*) ;; *) die "tools/update/feed is not one https URL: $feed" ;; esac
+fi
+if [ -n "$feed" ]; then
 	key=$(cat "$root/tools/update/public-key")
 	pl() { /usr/libexec/PlistBuddy -c "$1" "$app/Contents/Info.plist"; }
-	pl "Add :SUFeedURL string $FEV_UPDATE_FEED"
+	pl "Add :SUFeedURL string $feed"
 	pl "Add :SUPublicEDKey string $key"
 	pl "Add :SURequireSignedFeed bool true"
 	pl "Add :SUVerifyUpdateBeforeExtraction bool true"
@@ -154,6 +180,10 @@ if [ "$whole" = 1 ]; then
 			need "$d/$f"
 			put "$d/$f" "$app/Contents/Resources/guest/debug-agent/$arch/$f"
 		done
+	done
+	for arch in arm64 amd64; do
+		need "$root/guest/out/migrate/fev-migrate-reader-$arch"
+		put "$root/guest/out/migrate/fev-migrate-reader-$arch" "$app/Contents/Resources/guest/migrate/fev-migrate-reader-$arch"
 	done
 	FEV_BUILD_ID=$build FEV_APP_PACKAGES=$src/.build "$root/tools/licenses.sh" "$app/Contents/Resources/licenses" >/dev/null
 fi

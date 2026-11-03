@@ -174,3 +174,14 @@ func TestTheShutdownUnmountsWhatHoldsTheDisksFirst(t *testing.T) {
 		t.Errorf("with no mounts of init's: %q", got)
 	}
 }
+
+func TestTheSystemImageIsMappedInPlaceOnlyFromPmem(t *testing.T) {
+	if systemDevices[0] != "/dev/pmem0" || systemDevices[len(systemDevices)-1] != "/dev/vdb" {
+		t.Errorf("looked for in the order %v", systemDevices)
+	}
+	for device, want := range map[string]string{"/dev/pmem0": "dax=always", "/dev/pmem1": "dax=always", "/dev/vdb": "", "/dev/vdc": ""} {
+		if got := systemMountData(device); got != want {
+			t.Errorf("%s: %q, want %q", device, got, want)
+		}
+	}
+}

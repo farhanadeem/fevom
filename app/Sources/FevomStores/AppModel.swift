@@ -85,6 +85,8 @@ public final class AppModel {
     public internal(set) var forwards: [DaemonAPI.Forward] = []
     var forwardsViewers = 0
     public let k8s = K8sModel()
+    public let usb = USBModel()
+    @ObservationIgnored public private(set) lazy var migration = MigrationModel(model: self)
 
     public internal(set) var counters = Counters()
     public struct Counters: Sendable, Equatable {
@@ -183,6 +185,7 @@ public final class AppModel {
         statsSubscription = nil
         statsSubscribing = false
         k8s.connectionEnded()
+        usb.connectionEnded()
         startOnConnect = false
         link = .idle
     }
@@ -230,6 +233,7 @@ public final class AppModel {
             async let ms = client.call(DaemonAPI.Methods.machinesList)
             refreshContainers()
             for list in listViewers.keys { refresh(list) }
+            if usb.viewers > 0 { Task { await self.fetchUSB(client) } }
             Task { await self.followViews(client) }
             let list = try await ms
             machines = list.machines
@@ -356,6 +360,7 @@ public final class AppModel {
                 default: break
                 }
             } else if let p = try note.decode(DaemonAPI.Methods.operationProgress) {
+                if operations[p.operation.id] == nil { migration.progress(p.operation) }
                 applyOperation(p.operation)
             } else if let p = try note.decode(DaemonAPI.Methods.statsSample) {
                 applyStats(p)
@@ -366,6 +371,8 @@ public final class AppModel {
                 applyForwards(p)
             } else if let p = try note.decode(DaemonAPI.Methods.k8sChanged) {
                 k8s.change(p)
+            } else if let p = try note.decode(DaemonAPI.Methods.usbChanged) {
+                usb.change(p)
             }
         } catch {
             lastError = "a \(note.method) the app could not read: \(error)"
@@ -401,6 +408,7 @@ public final class AppModel {
 
     func applyOperation(_ op: DaemonAPI.Operation) {
         guard operations[op.id] != nil else { return }
+        migration.progress(op)
         guard Self.ended(op) else {
             operations[op.id] = op
             return
@@ -421,6 +429,8 @@ public final class AppModel {
         case DaemonAPI.Const.methodK8sEnable: what = "turning Kubernetes on"
         case DaemonAPI.Const.methodK8sDisable: what = "turning Kubernetes off"
         case DaemonAPI.Const.methodK8sReset: what = "resetting Kubernetes"
+        case DaemonAPI.Const.methodDockerMigrate: what = "copying Docker data"
+        case DaemonAPI.Const.methodMigrateStartSource: what = "starting the Docker engine at \(op.target)"
         default: what = "\(op.method) of \(op.target)"
         }
         switch op.state {

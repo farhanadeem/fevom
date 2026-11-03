@@ -13,7 +13,7 @@ for f in "$fev" "$docker"; do
 	}
 done
 
-home=$(mktemp -d /tmp/bs.XXXXXX)
+home=$(mktemp -d "${FEV_HOME_PREFIX:-/tmp/bs.}XXXXXX")
 cfg=$(mktemp -d /tmp/bs-docker.XXXXXX)
 cleanup() {
 	limit 120 "$fev" --home "$home" stop >/dev/null 2>&1 || :

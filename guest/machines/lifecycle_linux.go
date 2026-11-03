@@ -371,7 +371,7 @@ func (rt *Runtime) receiveImage(ctx context.Context, ref api.ImageRef, templates
 		return err
 	}
 	cr := &countReader{ctx: ctx, r: image, phase: api.PhaseImage, p: progress}
-	n, warnings, err := Unpack(fd, cr)
+	n, warnings, err := UnpackUncached(fd, cr)
 	unix.Close(fd)
 	if err == nil {
 		_, err = io.Copy(io.Discard, cr)
@@ -453,8 +453,19 @@ func (c *Creation) Import(ctx context.Context, archive io.Reader, progress Progr
 	cr := &countReader{ctx: ctx, r: archive, phase: api.PhaseArchive, p: progress}
 	var rec *Record
 	_, warnings, err := rt.storage().ImportWith(name, cr, Unpack, func(root string, config []byte) error {
-		var a archiveConfig
-		if err := json.Unmarshal(config, &a); err != nil {
+		a, foreign, err := foreignConfig(config)
+		if err != nil {
+			return err
+		}
+		if foreign {
+			said, err := foreignFixups(root)
+			if err != nil {
+				return fmt.Errorf("take another product's files out: %w", err)
+			}
+			for _, l := range said {
+				rt.o.Log.Logf(logbuf.Info, "machines: %s: %s", name, l)
+			}
+		} else if err := json.Unmarshal(config, &a); err != nil {
 			return fmt.Errorf("the archive's %s: %w", storage.ArchiveConfig, err)
 		}
 		if a.Version != 1 {

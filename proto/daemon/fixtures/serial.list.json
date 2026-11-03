@@ -1,0 +1,28 @@
+{
+  "method": "serial.list",
+  "params": {},
+  "result": {
+    "devices": [
+      {
+        "name": "cu.Bluetooth-Incoming-Port",
+        "path": "/dev/cu.Bluetooth-Incoming-Port",
+        "kind": "callout"
+      },
+      {
+        "name": "cu.usbserial-A50285BI",
+        "path": "/dev/cu.usbserial-A50285BI",
+        "kind": "callout"
+      },
+      {
+        "name": "tty.Bluetooth-Incoming-Port",
+        "path": "/dev/tty.Bluetooth-Incoming-Port",
+        "kind": "tty"
+      },
+      {
+        "name": "tty.usbserial-A50285BI",
+        "path": "/dev/tty.usbserial-A50285BI",
+        "kind": "tty"
+      }
+    ]
+  }
+}

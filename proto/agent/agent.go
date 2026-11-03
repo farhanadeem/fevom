@@ -215,6 +215,8 @@ type EngineConfigured struct {
 const (
 	StreamSSHAgent = "ssh-agent"
 	StreamMac      = "mac"
+	StreamSerial   = "serial"
+	StreamKey      = "key"
 )
 
 const MaxStreamRequests = 64
@@ -226,6 +228,7 @@ type StreamRequest struct {
 	Service string `json:"service"`
 	Machine string `json:"machine,omitempty"`
 	UID     *int   `json:"uid,omitempty"`
+	Port    string `json:"port,omitempty"`
 }
 
 type StreamRefuseParams struct {

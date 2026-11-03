@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"archive/tar"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,20 @@ func ExportVolume(dir string, config []byte, w io.Writer, progress func(int64)) 
 
 func ImportVolume(dir string, r io.Reader, unpack Unpacker) ([]byte, []string, int64, error) {
 	return importInto(dir, VolumeArchiveRoot, r, unpack)
+}
+
+func ImportVolumeRoot(dir string, r io.Reader, unpack Unpacker) ([]string, int64, error) {
+	d, err := openDir(dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer d.Close()
+	ew := &endWatch{r: r}
+	n, warnings, err := unpack(int(d.Fd()), tar.NewReader(ew))
+	if err == nil {
+		err = ew.check()
+	}
+	return warnings, int64(n), err
 }
 
 func CloneTree(src, dst string) (int64, error) {

@@ -1,0 +1,9 @@
+{
+  "method": "keys.set",
+  "params": {
+    "keys": []
+  },
+  "result": {
+    "keys": []
+  }
+}

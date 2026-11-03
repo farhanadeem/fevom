@@ -1,0 +1,15 @@
+{
+  "method": "docker.migrate",
+  "params": {
+    "source": "desktop-linux",
+    "start": true
+  },
+  "result": {
+    "id": "op-20261030T201600-0a1b2c3d4e5f",
+    "method": "docker.migrate",
+    "target": "unix:///Users/ada/.docker/run/docker.sock",
+    "state": "running",
+    "phase": "source",
+    "started": "2026-10-30T20:16:00Z"
+  }
+}

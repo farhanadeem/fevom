@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -116,6 +117,10 @@ func attachDeviceProgram(group string, majors []uint32) error {
 		return err
 	}
 	defer unix.Close(fd)
+	return attachProgram(group, fd)
+}
+
+func attachProgram(group string, fd int) error {
 	cg, err := unix.Open(group, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
@@ -146,11 +151,14 @@ func blockSignals() (restore func(), err error) {
 }
 
 func loadDeviceProgram(majors []uint32) (int, error) {
-	p := deviceProgram(majors)
+	return loadCgroupDevice(deviceProgram(majors), "fev_machdev")
+}
+
+func loadCgroupDevice(p []byte, progName string) (int, error) {
 	license := []byte("GPL\x00")
 	logBuf := make([]byte, 16384)
 	var name [16]byte
-	copy(name[:], "fev_machdev")
+	copy(name[:], progName)
 	type progLoad struct {
 		ProgType    uint32
 		InsnCnt     uint32
@@ -191,7 +199,149 @@ func loadDeviceProgram(majors []uint32) (int, error) {
 	runtime.KeepAlive(license)
 	runtime.KeepAlive(logBuf)
 	if errno != 0 {
-		return -1, fmt.Errorf("load the device program: %v: %s", errno, strings.TrimRight(string(logBuf), "\x00"))
+		return -1, fmt.Errorf("load the device program %s: %v: %s", progName, errno, strings.TrimRight(string(logBuf), "\x00"))
 	}
 	return int(fd), nil
+}
+
+type DeviceNumber struct {
+	Block        bool
+	Major, Minor uint32
+}
+
+type DenyList struct {
+	mu    sync.Mutex
+	mapFD int
+	have  map[DeviceNumber]bool
+}
+
+const denyListSize = 512
+
+func denyKey(d DeviceNumber) []byte {
+	k := make([]byte, 12)
+	t := uint32(2)
+	if d.Block {
+		t = 1
+	}
+	binary.LittleEndian.PutUint32(k[0:], t)
+	binary.LittleEndian.PutUint32(k[4:], d.Major)
+	binary.LittleEndian.PutUint32(k[8:], d.Minor)
+	return k
+}
+
+func denyProgram(mapFD int) []byte {
+	var p []byte
+	p = append(p, insn(0xbf, 6, 1, 0, 0)...)
+	p = append(p, insn(0x61, 2, 6, 0, 0)...)
+	p = append(p, insn(0x54, 2, 0, 0, 0xffff)...)
+	p = append(p, insn(0x61, 3, 6, 4, 0)...)
+	p = append(p, insn(0x61, 4, 6, 8, 0)...)
+	p = append(p, insn(0x63, 10, 2, -12, 0)...)
+	p = append(p, insn(0x63, 10, 3, -8, 0)...)
+	p = append(p, insn(0x63, 10, 4, -4, 0)...)
+	p = append(p, insn(0x18, 1, 1, 0, int32(mapFD))...)
+	p = append(p, insn(0, 0, 0, 0, 0)...)
+	p = append(p, insn(0xbf, 2, 10, 0, 0)...)
+	p = append(p, insn(0x07, 2, 0, 0, -12)...)
+	p = append(p, insn(0x85, 0, 0, 0, 1)...)
+	p = append(p, insn(0x15, 0, 0, 2, 0)...)
+	p = append(p, insn(0xb7, 0, 0, 0, 0)...)
+	p = append(p, insn(0x95, 0, 0, 0, 0)...)
+	p = append(p, insn(0xb7, 0, 0, 0, 1)...)
+	p = append(p, insn(0x95, 0, 0, 0, 0)...)
+	return p
+}
+
+func bpf(cmd uintptr, attr []byte) (uintptr, error) {
+	r, _, errno := unix.Syscall(unix.SYS_BPF, cmd, uintptr(unsafe.Pointer(&attr[0])), uintptr(len(attr)))
+	runtime.KeepAlive(attr)
+	if errno != 0 {
+		return 0, errno
+	}
+	return r, nil
+}
+
+func AttachDenyList(group string) (*DenyList, error) {
+	attr := make([]byte, 128)
+	le := binary.LittleEndian
+	le.PutUint32(attr[0:], 1)
+	le.PutUint32(attr[4:], 12)
+	le.PutUint32(attr[8:], 1)
+	le.PutUint32(attr[12:], denyListSize)
+	le.PutUint32(attr[16:], 1)
+	copy(attr[28:44], "fev_usbdeny")
+	m, err := bpf(0, attr)
+	if err != nil {
+		return nil, fmt.Errorf("make the USB deny map: %v", err)
+	}
+	mapFD := int(m)
+	unix.CloseOnExec(mapFD)
+	fd, err := loadCgroupDevice(denyProgram(mapFD), "fev_usbdeny")
+	if err != nil {
+		unix.Close(mapFD)
+		return nil, err
+	}
+	defer unix.Close(fd)
+	if err := attachProgram(group, fd); err != nil {
+		unix.Close(mapFD)
+		return nil, err
+	}
+	return &DenyList{mapFD: mapFD, have: map[DeviceNumber]bool{}}, nil
+}
+
+func (d *DenyList) Set(devs []DeviceNumber) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.mapFD < 0 {
+		return errors.New("the deny list is closed")
+	}
+	want := map[DeviceNumber]bool{}
+	for _, n := range devs {
+		want[n] = true
+	}
+	for n := range d.have {
+		if want[n] {
+			continue
+		}
+		k := denyKey(n)
+		attr := make([]byte, 128)
+		binary.LittleEndian.PutUint32(attr[0:], uint32(d.mapFD))
+		binary.LittleEndian.PutUint64(attr[8:], uint64(uintptr(unsafe.Pointer(&k[0]))))
+		_, err := bpf(3, attr)
+		runtime.KeepAlive(k)
+		if err != nil && err != unix.ENOENT {
+			return fmt.Errorf("the USB deny map: delete: %v", err)
+		}
+		delete(d.have, n)
+	}
+	one := []byte{1}
+	for n := range want {
+		if d.have[n] {
+			continue
+		}
+		k := denyKey(n)
+		attr := make([]byte, 128)
+		binary.LittleEndian.PutUint32(attr[0:], uint32(d.mapFD))
+		binary.LittleEndian.PutUint64(attr[8:], uint64(uintptr(unsafe.Pointer(&k[0]))))
+		binary.LittleEndian.PutUint64(attr[16:], uint64(uintptr(unsafe.Pointer(&one[0]))))
+		_, err := bpf(2, attr)
+		runtime.KeepAlive(k)
+		runtime.KeepAlive(one)
+		if err != nil {
+			return fmt.Errorf("the USB deny map: update: %v", err)
+		}
+		d.have[n] = true
+	}
+	return nil
+}
+
+func (d *DenyList) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.mapFD < 0 {
+		return nil
+	}
+	err := unix.Close(d.mapFD)
+	d.mapFD = -1
+	return err
 }

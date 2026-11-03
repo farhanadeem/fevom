@@ -1,0 +1,112 @@
+{
+  "method": "usb.list",
+  "params": {},
+  "result": {
+    "devices": [
+      {
+        "id": "01100000",
+        "vendor": 1027,
+        "product": 24577,
+        "vendor_name": "FTDI",
+        "product_name": "FT232R USB UART",
+        "serial": "A50285BI",
+        "speed": "full",
+        "class": 0,
+        "interfaces": [
+          {
+            "class": 255,
+            "subclass": 255,
+            "protocol": 255
+          }
+        ],
+        "state": "forwarded",
+        "serial_ports": [
+          "/dev/cu.usbserial-A50285BI"
+        ],
+        "bus": 1,
+        "address": 2,
+        "bcd_device": 1536,
+        "configurations": 1
+      },
+      {
+        "id": "01200000",
+        "vendor": 2385,
+        "product": 5734,
+        "vendor_name": "Kingston",
+        "product_name": "DataTraveler 3.0",
+        "serial": "E0D55EA574E8F3B0A90E0A29",
+        "speed": "super",
+        "class": 0,
+        "interfaces": [
+          {
+            "class": 8,
+            "subclass": 6,
+            "protocol": 80
+          }
+        ],
+        "state": "attached",
+        "port": 16,
+        "busid": "4-1",
+        "drivers": [
+          "usb-storage"
+        ],
+        "nodes": [
+          "bus/usb/004/002",
+          "sda",
+          "sda1"
+        ],
+        "remembered": true,
+        "bus": 1,
+        "address": 3,
+        "bcd_device": 272,
+        "configurations": 1
+      },
+      {
+        "id": "01300000",
+        "vendor": 4176,
+        "product": 1031,
+        "vendor_name": "Yubico",
+        "product_name": "YubiKey OTP+FIDO+CCID",
+        "speed": "full",
+        "class": 0,
+        "interfaces": [
+          {
+            "class": 3,
+            "subclass": 1,
+            "protocol": 1
+          },
+          {
+            "class": 3,
+            "subclass": 0,
+            "protocol": 0
+          },
+          {
+            "class": 11,
+            "subclass": 0,
+            "protocol": 0
+          }
+        ],
+        "state": "forwarded",
+        "fido": true,
+        "bus": 1,
+        "address": 4,
+        "bcd_device": 1347,
+        "configurations": 1
+      }
+    ],
+    "ports": [
+      {
+        "port": 16,
+        "id": "01200000",
+        "state": "attached",
+        "speed": "super",
+        "busid": "4-1",
+        "nodes": [
+          "bus/usb/004/002",
+          "sda",
+          "sda1"
+        ]
+      }
+    ]
+  }
+}

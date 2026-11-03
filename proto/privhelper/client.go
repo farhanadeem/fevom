@@ -56,7 +56,7 @@ func Call(ctx context.Context, path, method string, params, result any) (*os.Fil
 		syscall.CloseOnExec(fd)
 		f = os.NewFile(uintptr(fd), method)
 	}
-	wants := method == MethodTunnelOpen || method == MethodPortBind
+	wants := method == MethodTunnelOpen || method == MethodPortBind || method == MethodUSBCapture
 	switch {
 	case reply.Error != nil:
 		if f != nil {
@@ -104,6 +104,9 @@ func readReply(uc *net.UnixConn) (Reply, int, error) {
 			defer syscall.ForkLock.RUnlock()
 			var rerr error
 			n, oobn, flags, _, rerr = syscall.Recvmsg(int(s), buf, oob, 0)
+			if rerr != nil {
+				n, oobn = 0, 0
+			}
 			if rerr == syscall.EAGAIN {
 				return false
 			}

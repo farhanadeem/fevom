@@ -218,18 +218,38 @@ func (s *system) VolumeExport(ctx context.Context, name string, w io.Writer, pro
 	return n, err
 }
 
-func (s *system) VolumeImportable(ctx context.Context, name string) error {
-	_, err := s.inspectVolume(ctx, name)
+func (s *system) VolumeImportable(ctx context.Context, p api.VolumeImportParams) error {
+	if p.Into {
+		_, err := s.fillable(ctx, p.Name)
+		return err
+	}
+	_, err := s.inspectVolume(ctx, p.Name)
 	switch {
 	case err == nil:
-		return fmt.Errorf("the Docker engine has a volume named %s", name)
+		return fmt.Errorf("the Docker engine has a volume named %s", p.Name)
 	case errors.Is(err, agent.ErrNoVolume):
 		return nil
 	}
 	return err
 }
 
-func (s *system) VolumeImport(ctx context.Context, name string, r io.Reader, progress agent.Progress) (*api.VolumeInfo, error) {
+func (s *system) fillable(ctx context.Context, name string) (string, error) {
+	_, dir, err := s.copyable(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	var running []struct{ Names []string }
+	filters, _ := json.Marshal(map[string][]string{"volume": {name}, "status": {"running", "paused", "restarting"}})
+	if err := s.volumeCall(ctx, http.MethodGet, "/containers/json?filters="+url.QueryEscape(string(filters)), nil, &running); err != nil {
+		return "", err
+	}
+	if len(running) > 0 {
+		return "", fmt.Errorf("the volume %s is in use by the running container %s", name, strings.TrimPrefix(strings.Join(running[0].Names, ","), "/"))
+	}
+	return dir, nil
+}
+
+func (s *system) VolumeImport(ctx context.Context, p api.VolumeImportParams, r io.Reader, progress agent.Progress) (*api.VolumeInfo, error) {
 	staged, err := s.stage()
 	if err != nil {
 		return nil, err
@@ -240,31 +260,64 @@ func (s *system) VolumeImport(ctx context.Context, name string, r io.Reader, pro
 	}
 	progress(api.PhaseArchive, 0, 0)
 	cr := &volumeCount{ctx: ctx, r: r, progress: progress}
-	raw, warnings, n, err := storage.ImportVolume(staged, cr, machines.Unpack)
-	if err != nil {
+	var warnings []string
+	var n int64
+	labels, from := p.Labels, ""
+	if p.Layout == api.VolumeLayoutRoot {
+		warnings, n, err = storage.ImportVolumeRoot(staged, cr, machines.Unpack)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		var raw []byte
+		raw, warnings, n, err = storage.ImportVolume(staged, cr, machines.Unpack)
+		if err != nil {
+			return nil, err
+		}
+		var cfg api.VolumeArchiveConfig
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return nil, fmt.Errorf("the archive's %s: %w", storage.ArchiveConfig, err)
+		}
+		if cfg.Kind != api.VolumeArchiveKind {
+			return nil, errors.New("this is not a Docker volume's archive")
+		}
+		labels, from = cfg.Labels, " (exported as "+cfg.Name+")"
+	}
+	if _, err := io.Copy(io.Discard, cr); err != nil {
 		return nil, err
-	}
-	var cfg api.VolumeArchiveConfig
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("the archive's %s: %w", storage.ArchiveConfig, err)
-	}
-	if cfg.Kind != api.VolumeArchiveKind {
-		return nil, errors.New("this is not a Docker volume's archive")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.newVolume(ctx, name, cfg.Labels, staged); err != nil {
+	if p.Into {
+		v, dir, err := s.fillTarget(ctx, p.Name)
+		if err != nil {
+			return nil, err
+		}
+		if err := unix.Renameat2(unix.AT_FDCWD, staged, unix.AT_FDCWD, dir, unix.RENAME_EXCHANGE); err != nil {
+			return nil, fmt.Errorf("put the files in the volume: %w", err)
+		}
+		labels = v.Labels
+	} else if err := s.newVolume(ctx, p.Name, labels, staged); err != nil {
 		return nil, err
 	}
 	for i, w := range warnings {
 		if i == 5 {
 			break
 		}
-		s.log.Logf(logbuf.Warning, "volumes: %s: %s", name, w)
+		s.log.Logf(logbuf.Warning, "volumes: %s: %s", p.Name, w)
 	}
-	s.log.Logf(logbuf.Info, "volumes: %s: imported (exported as %s), %d entries", name, cfg.Name, n)
-	return &api.VolumeInfo{Name: name, Labels: cfg.Labels, Files: n}, nil
+	s.log.Logf(logbuf.Info, "volumes: %s: imported%s, layout %q, into %v, %d entries", p.Name, from, p.Layout, p.Into, n)
+	return &api.VolumeInfo{Name: p.Name, Labels: labels, Files: n}, nil
+}
+
+func (s *system) fillTarget(ctx context.Context, name string) (*engineVolume, string, error) {
+	dir, err := s.fillable(ctx, name)
+	if err != nil {
+		return nil, "", err
+	}
+	v, err := s.inspectVolume(ctx, name)
+	return v, dir, err
 }
 
 type volumeCount struct {

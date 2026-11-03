@@ -210,8 +210,12 @@ func TestMachinesAndInitsColdCacheAreIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Total != 4620<<20 || s.Live != 900<<20 || s.Idle() != 3720<<20 || len(s.Running) != 2 {
-		t.Errorf("total %d MiB, live %d, idle %d, %d running; want 4620, 900, 3720 and 2 (containers alone)", s.Total>>20, s.Live>>20, s.Idle()>>20, len(s.Running))
+	if s.Total != 4620<<20 || s.Live != 900<<20 || s.Idle() != 3720<<20 || len(s.Running) != 3 {
+		t.Errorf("total %d MiB, live %d, idle %d, %d running; want 4620, 900, 3720 and 3 (two containers and a machine)", s.Total>>20, s.Live>>20, s.Idle()>>20, len(s.Running))
+	}
+	ubuntu := filepath.Join(machines, "ubuntu")
+	if r := s.Running[len(s.Running)-1]; r.Dir != ubuntu || r.InactiveBytes != 40<<20 || r.ActiveBytes != 60<<20 {
+		t.Errorf("the running machine as the sweep sees it: %+v", r)
 	}
 	log := record(t, system)
 	if err := s.Reclaim(800 << 20); err != nil {

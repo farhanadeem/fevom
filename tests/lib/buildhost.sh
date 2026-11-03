@@ -30,33 +30,46 @@ _bh_users() {
 	echo "$_bh_n"
 }
 
-_bh_up() {
+_bh_lock() {
 	_bh_d=$(_bh_dir)
 	mkdir -p "$_bh_d/users"
-	_bh_alive && return 0
 	_bh_tries=0
+	_bh_said=
 	until mkdir "$_bh_d/lock.d" 2>/dev/null; do
 		_bh_holder=$(cat "$_bh_d/lock.d/pid" 2>/dev/null || echo 0)
 		if [ "$_bh_holder" != 0 ] && ! kill -0 "$_bh_holder" 2>/dev/null; then
 			rm -rf "$_bh_d/lock.d"
 			continue
 		fi
-		_bh_tries=$((_bh_tries + 1))
-		[ "$_bh_tries" -lt 900 ] || {
-			echo "build host: another start has held $_bh_d/lock.d for 15 minutes" >&2
-			return 1
-		}
+		if _bh_why=$(cat "$_bh_d/lock.d/why" 2>/dev/null); then
+			[ -n "$_bh_said" ] || echo "build host: $_bh_holder has it for $_bh_why; waiting" >&2
+			_bh_said=1
+		else
+			_bh_tries=$((_bh_tries + 1))
+			[ "$_bh_tries" -lt 900 ] || {
+				echo "build host: another start has held $_bh_d/lock.d for 15 minutes" >&2
+				return 1
+			}
+		fi
 		sleep 1
 	done
 	echo $$ >"$_bh_d/lock.d/pid"
+}
+_bh_unlock() { [ -n "${_bh_held:-}" ] || rm -rf "$(_bh_dir)/lock.d"; }
+
+_bh_up() {
+	_bh_d=$(_bh_dir)
+	mkdir -p "$_bh_d/users"
+	[ -n "${_bh_held:-}" ] || _bh_lock || return 1
 	if _bh_alive; then
-		rm -rf "$_bh_d/lock.d"
+		[ -z "${1:-}" ] || : >"$_bh_d/users/$$"
+		_bh_unlock
 		return 0
 	fi
 	_bh_free=$(memory_pressure 2>/dev/null | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p')
 	if [ -n "$_bh_free" ] && [ "$_bh_free" -lt "${FEV_BUILD_HOST_MIN_FREE:-20}" ]; then
 		echo "build host: only $_bh_free% of memory is free (under ${FEV_BUILD_HOST_MIN_FREE:-20}%); not booting one" >&2
-		rm -rf "$_bh_d/lock.d"
+		_bh_unlock
 		return 1
 	fi
 	rm -f "$_bh_d/sock" "$_bh_d/manual"
@@ -68,19 +81,20 @@ _bh_up() {
 		if ! kill -0 "$(cat "$_bh_d/up.pid")" 2>/dev/null; then
 			echo "build host: the start failed; its log ends:" >&2
 			tail -15 "$_bh_d/log" | sed 's/^/  /' >&2
-			rm -rf "$_bh_d/lock.d"
+			_bh_unlock
 			return 1
 		fi
 		_bh_tries=$((_bh_tries + 1))
 		[ "$_bh_tries" -lt 1800 ] || {
 			echo "build host: not up after 30 minutes (log: $_bh_d/log)" >&2
 			_bh_down
-			rm -rf "$_bh_d/lock.d"
+			_bh_unlock
 			return 1
 		}
 		sleep 1
 	done
-	rm -rf "$_bh_d/lock.d"
+	[ -z "${1:-}" ] || : >"$_bh_d/users/$$"
+	_bh_unlock
 	echo "build host: up, $(cat "$_bh_d/sock")" >&2
 	_bh_room
 }
@@ -173,9 +187,7 @@ fev_build_host() {
 
 build_host_docker() {
 	if [ -z "${FEV_BUILD_DOCKER_HOST:-}" ]; then
-		_bh_up || return 1
-		_bh_d=$(_bh_dir)
-		: >"$_bh_d/users/$$"
+		_bh_up user || return 1
 		if [ -n "${build_host_at_exit:-}" ]; then
 			"$build_host_at_exit" build_host_release
 		else
@@ -185,6 +197,33 @@ build_host_docker() {
 		fi
 	fi
 	eval "$(_bh_env)" || return 1
+}
+
+build_host_take() {
+	_bh_lock || return 1
+	_bh_d=$(_bh_dir)
+	echo "$1" >"$_bh_d/lock.d/why"
+	_bh_held=1
+	_bh_tries=0
+	while :; do
+		_bh_others=
+		for _bh_f in "$_bh_d"/users/*; do
+			[ -f "$_bh_f" ] && [ "${_bh_f##*/}" != $$ ] && kill -0 "${_bh_f##*/}" 2>/dev/null && _bh_others="$_bh_others ${_bh_f##*/}"
+		done
+		[ -n "$_bh_others" ] || return 0
+		[ "$_bh_tries" != 0 ] || echo "build host: in use by$_bh_others; waiting for them to end before $1" >&2
+		_bh_tries=$((_bh_tries + 1))
+		[ "$_bh_tries" -lt 1800 ] || {
+			build_host_give
+			echo "build host: still in use by$_bh_others after an hour; $1 needs it alone" >&2
+			return 1
+		}
+		sleep 2
+	done
+}
+build_host_give() {
+	[ -z "${_bh_held:-}" ] || rm -rf "$(_bh_dir)/lock.d"
+	_bh_held=
 }
 
 build_host_release() {

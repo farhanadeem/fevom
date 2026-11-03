@@ -75,6 +75,17 @@ func classify(method, target string) (string, class) {
 	return "a Docker request", work
 }
 
+func movesData(method, kind string) bool {
+	switch kind {
+	case "a pull", "an image import", "an image load", "an image save", "a push",
+		"a container export", "a commit", "a build":
+		return true
+	case "a container copy":
+		return method != "HEAD"
+	}
+	return false
+}
+
 func queryValue(query, name string) string {
 	for _, kv := range strings.Split(query, "&") {
 		k, v, _ := strings.Cut(kv, "=")

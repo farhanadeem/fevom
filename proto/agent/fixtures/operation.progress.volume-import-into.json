@@ -1,0 +1,19 @@
+{
+  "method": "operation.progress",
+  "notification": true,
+  "params": {
+    "id": 31,
+    "method": "volume.import",
+    "state": "done",
+    "phase": "archive",
+    "done_bytes": 1048576,
+    "total_bytes": 1048576,
+    "result": {
+      "name": "3f1d0c5b9a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170605f4",
+      "labels": {
+        "com.docker.volume.anonymous": ""
+      },
+      "files": 12
+    }
+  }
+}

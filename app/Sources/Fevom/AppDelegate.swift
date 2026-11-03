@@ -26,7 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         o.runAsAdmin = { try await AdminPrompt.run($0) }
         return o
     }()
-    lazy var onboardingWindow: OnboardingWindowController = OnboardingWindowController(model: model, onboarding: onboarding)
+    lazy var onboardingWindow: OnboardingWindowController = OnboardingWindowController(model: model, onboarding: onboarding,
+                                                                                       copyDockerData: { [weak self] in self?.migrationWindow.present() })
+    lazy var migrationWindow: MigrationWindowController = MigrationWindowController(model: model)
     lazy var settings: SettingsWindowController = SettingsWindowController(model: model, onboarding: { [weak self] in self?.onboardingWindow.present() },
                                                  statusItem: { [weak self] on in self?.statusItem.setVisible(on) })
     let commands = CommandsWindowController()
@@ -58,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.window.present()
                 self?.nav.newMachine += 1
             },
+            copyDockerData: { [weak self] in self?.migrationWindow.present() },
             find: { [weak self] in self?.nav.find += 1 },
             start: { [model] in Task { await model.startService() } },
             stop: { [model] in Task { await model.stopService() } },
@@ -67,7 +70,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.opened()
         window.present()
         if onboarding.needed || DevHooks.value("FEV_APP_ONBOARDING") != nil { onboardingWindow.present() }
+        watchHelper()
         DevHooks.arm(window: window, app: self)
+    }
+
+    private func watchHelper() {
+        withObservationTracking {
+            askHelperUpdate()
+        } onChange: {
+            Task { @MainActor [weak self] in self?.watchHelper() }
+        }
+    }
+
+    private func askHelperUpdate() {
+        let prefs = AppPreferences()
+        let outdated = model.status?.network?.helper?.outdated == true
+        guard prefs.shouldAskHelperUpdate(outdated: outdated, build: BuildInfo.id, onboarding: onboarding.needed) else { return }
+        prefs.helperAskedBuild = BuildInfo.id
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let alert = NSAlert()
+            alert.messageText = "Update the admin helper?"
+            alert.informativeText = "The admin helper installed is from an older version of Fevom, and this version needs its own: for USB devices and the helper's fixes. Updating asks for your password."
+            alert.addButton(withTitle: "Update")
+            alert.addButton(withTitle: "Not Now")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { await onboarding.installAdmin() }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -303,12 +332,14 @@ enum DevHooks {
             app.settings.present(tab: t)
             extra = app.settings.window
         }
+        if value("FEV_APP_MIGRATE") != nil { app.migrationWindow.present() }
         if let path = value("FEV_APP_SNAPSHOT") {
             let after = Double(value("FEV_APP_SNAPSHOT_AFTER") ?? "") ?? 3
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 snapshot(window.window, to: path)
                 if value("FEV_APP_SETTINGS") != nil { snapshot(app.settings.window, to: path.replacingOccurrences(of: ".png", with: "-settings.png")) }
                 if value("FEV_APP_ONBOARDING") != nil { snapshot(app.onboardingWindow.window, to: path.replacingOccurrences(of: ".png", with: "-onboarding.png")) }
+                if value("FEV_APP_MIGRATE") != nil { snapshot(app.migrationWindow.window, to: path.replacingOccurrences(of: ".png", with: "-migrate.png")) }
                 if value("FEV_APP_OPEN")?.hasPrefix("machine-settings:") == true, let sheet = window.window?.attachedSheet {
                     snapshot(sheet, to: path.replacingOccurrences(of: ".png", with: "-machine-settings.png"))
                 } else if let extra, let kind = value("FEV_APP_OPEN")?.split(separator: ":").first {
@@ -364,6 +395,7 @@ enum DevHooks {
                 window.window?.close()
                 if value("FEV_APP_SETTINGS") != nil { app.settings.window?.close() }
                 if value("FEV_APP_ONBOARDING") != nil { app.onboardingWindow.window?.close() }
+                if value("FEV_APP_MIGRATE") != nil { app.migrationWindow.window?.close() }
                 extra?.close()
             }
         }

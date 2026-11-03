@@ -51,7 +51,7 @@ type Proxy struct {
 	waitTimer     *time.Timer
 	nudge         func()
 	longLived     time.Duration
-	longClose     func()
+	workEnded     func()
 	fence         int
 	fenceGate     chan struct{}
 	fenceHeld     []*net.UnixConn
@@ -83,9 +83,9 @@ func Listen(path string, log *slog.Logger) (*Proxy, error) {
 	return p, nil
 }
 
-func (p *Proxy) OnLongClose(lived time.Duration, fn func()) {
+func (p *Proxy) OnWorkEnded(lived time.Duration, fn func()) {
 	p.mu.Lock()
-	p.longLived, p.longClose = lived, fn
+	p.longLived, p.workEnded = lived, fn
 	p.mu.Unlock()
 }
 
@@ -334,7 +334,7 @@ func (p *Proxy) join(client *net.UnixConn, dial Dialer) {
 	engine.Close()
 	p.mu.Lock()
 	delete(p.active, pr)
-	lived, told := p.longLived, p.longClose
+	lived, told := p.longLived, p.workEnded
 	p.mu.Unlock()
 	if told != nil && time.Since(joined) >= lived {
 		told()

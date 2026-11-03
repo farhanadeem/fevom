@@ -203,6 +203,46 @@ pub struct HostUsage {
     pub compressed: u64,
 }
 
+pub struct HeldEvery {
+    max_age: std::time::Duration,
+    last: std::sync::Mutex<Option<(std::time::Instant, HostUsage)>>,
+}
+
+impl HeldEvery {
+    pub fn new(max_age: std::time::Duration) -> Self {
+        Self {
+            max_age,
+            last: std::sync::Mutex::new(None),
+        }
+    }
+
+    pub fn usage(&self, mem: &GuestMemory) -> HostUsage {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        match *last {
+            Some((at, walked)) if at.elapsed() < self.max_age => HostUsage {
+                footprint: footprint(),
+                ..walked
+            },
+            _ => {
+                let now = mem.host_usage();
+                *last = Some((std::time::Instant::now(), now));
+                now
+            }
+        }
+    }
+}
+
+pub fn footprint() -> u64 {
+    extern "C" {
+        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut libc::c_void) -> i32;
+    }
+    let mut rusage = [0u64; 12];
+    match unsafe { proc_pid_rusage(libc::getpid(), 0, rusage.as_mut_ptr().cast()) } {
+        0 => rusage[2 + 7],
+        _ => 0,
+    }
+}
+
 impl GuestMemory {
     pub fn page_states(&self) -> std::io::Result<Vec<u8>> {
         let pages = (self.len / 16384) as usize;
@@ -227,18 +267,11 @@ impl GuestMemory {
                 count: *mut u32,
                 object_name: *mut u32,
             ) -> i32;
-            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut libc::c_void) -> i32;
         }
         const VM_REGION_EXTENDED_INFO: i32 = 13;
         const HOST_PAGE: u64 = 16384;
 
-        let mut rusage = [0u64; 12];
-        let footprint =
-            match unsafe { proc_pid_rusage(libc::getpid(), 0, rusage.as_mut_ptr().cast()) } {
-                0 => rusage[2 + 7],
-                _ => 0,
-            };
-
+        let footprint = footprint();
         let end = self.host as u64 + self.len;
         let mut cursor = self.host as u64;
         let (mut resident, mut compressed) = (0u64, 0u64);
@@ -417,6 +450,34 @@ mod tests {
         assert!(
             after.footprint >= before.footprint + (56 << 20),
             "{before:?} -> {after:?}"
+        );
+    }
+
+    #[test]
+    fn the_guest_ram_held_is_walked_again_only_once_it_is_old_and_the_footprint_every_time() {
+        let _alone = footprint_alone();
+        const LEN: u64 = 64 << 20;
+        let mem = GuestMemory::new(0x4000_0000, LEN).unwrap();
+        let held = HeldEvery::new(std::time::Duration::from_secs(3600));
+        let fresh = HeldEvery::new(std::time::Duration::ZERO);
+        let before = held.usage(&mem);
+        assert_eq!(fresh.usage(&mem).resident, before.resident);
+        for off in (0..32u64 << 20).step_by(16384) {
+            mem.write(0x4000_0000 + off, &[1]).unwrap();
+        }
+        let kept = held.usage(&mem);
+        assert_eq!(
+            (kept.resident, kept.compressed),
+            (before.resident, before.compressed)
+        );
+        assert!(
+            kept.footprint >= before.footprint + (28 << 20),
+            "{before:?} -> {kept:?}"
+        );
+        let walked = fresh.usage(&mem);
+        assert!(
+            walked.resident + walked.compressed >= before.resident + before.compressed + (28 << 20),
+            "{before:?} -> {walked:?}"
         );
     }
 

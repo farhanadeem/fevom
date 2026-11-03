@@ -67,6 +67,24 @@ func DebugAgent(exe string) string {
 	return ""
 }
 
+func Migrate(exe string) string {
+	if c := Contents(exe); c != "" {
+		d := filepath.Join(c, "Resources", "guest", "migrate")
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			return d
+		}
+	}
+	dir := filepath.Dir(exe)
+	for i := 0; i < 4; i++ {
+		d := filepath.Join(dir, "guest", "out", "migrate")
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			return d
+		}
+		dir = filepath.Dir(dir)
+	}
+	return ""
+}
+
 func Self() string {
 	exe, err := os.Executable()
 	if err != nil {

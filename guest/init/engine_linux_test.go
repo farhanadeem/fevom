@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -12,31 +13,21 @@ import (
 	"fev/guest/internal/reaper"
 )
 
-func TestRCUIsExpeditedWhileHeldAndNoLonger(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "rcu_expedited")
-	os.WriteFile(path, []byte("0"), 0o644)
-	r := &rcuHolds{path: path, logf: t.Errorf}
-	value := func() string {
-		data, _ := os.ReadFile(path)
-		return string(data)
+func TestEverySettingIsWrittenPastOneRefused(t *testing.T) {
+	dir := t.TempDir()
+	first, last := filepath.Join(dir, "rcu_expedited"), filepath.Join(dir, "jiffies_till_first_fqs")
+	os.WriteFile(first, []byte("0"), 0o644)
+	os.WriteFile(last, []byte("1"), 0o644)
+	var out strings.Builder
+	log := logbuf.New(8, func() float64 { return 0 }, &out)
+	applySettings(log, []kernelSetting{{first, "1"}, {filepath.Join(dir, "gone", "x"), "1"}, {last, "0"}})
+	for path, want := range map[string]string{first: "1", last: "0"} {
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("%s: %q, want %q", filepath.Base(path), got, want)
+		}
 	}
-	boot := r.hold()
-	engine := r.hold()
-	if value() != "1" {
-		t.Fatalf("held twice: %q", value())
-	}
-	boot()
-	boot()
-	if value() != "1" {
-		t.Fatalf("one hold left, released the other twice: %q", value())
-	}
-	engine()
-	if value() != "0" {
-		t.Fatalf("no holds left: %q", value())
-	}
-	r.hold()()
-	if value() != "0" {
-		t.Fatalf("after a hold taken and released: %q", value())
+	if !strings.Contains(out.String(), "cannot set") {
+		t.Errorf("the refused one was not said: %q", out.String())
 	}
 }
 

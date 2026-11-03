@@ -162,6 +162,7 @@ type Operation struct {
 	DoneBytes  int64           `json:"done_bytes,omitempty"`
 	TotalBytes int64           `json:"total_bytes,omitempty"`
 	Note       string          `json:"note,omitempty"`
+	Item       json.RawMessage `json:"item,omitempty"`
 	Started    string          `json:"started"`
 	Ended      string          `json:"ended,omitempty"`
 	Error      string          `json:"error,omitempty"`

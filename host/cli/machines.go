@@ -333,16 +333,21 @@ func (a *app) askPassword() (string, error) {
 }
 
 func (a *app) follow(ctx context.Context, c *api.Client, what string, start func() (*api.Operation, error)) (api.Operation, error) {
-	ops := &operations{early: map[string][]api.Operation{}}
+	var moved func(api.Operation)
 	if !a.quiet && !a.json() {
 		phase := ""
-		ops.moved = func(op api.Operation) {
+		moved = func(op api.Operation) {
 			if op.Phase != "" && op.Phase != phase {
 				phase = op.Phase
 				fmt.Fprintf(a.Stderr, "fev: %s: %s\n", what, strings.ReplaceAll(phase, "_", " "))
 			}
 		}
 	}
+	return a.followWith(ctx, c, what, moved, start)
+}
+
+func (a *app) followWith(ctx context.Context, c *api.Client, what string, moved func(api.Operation), start func() (*api.Operation, error)) (api.Operation, error) {
+	ops := &operations{early: map[string][]api.Operation{}, moved: moved}
 	_, unsubscribe, err := c.Subscribe(ctx, api.Events{Operation: ops.seen})
 	if err != nil {
 		return api.Operation{}, err

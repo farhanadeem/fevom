@@ -73,6 +73,22 @@ func (t Tables) InternalBridges() []string {
 	return out
 }
 
+func (t Tables) Mentions(table, iface string) bool {
+	tb := t[table]
+	if tb == nil {
+		return false
+	}
+	for rule := range tb.Rules {
+		f := strings.Fields(rule)
+		for i := 0; i+1 < len(f); i++ {
+			if (f[i] == "-i" || f[i] == "-o") && f[i+1] == iface {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 const (
 	UserChain     = "DOCKER-USER"
 	InternalChain = "DOCKER-INTERNAL"

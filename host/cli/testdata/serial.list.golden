@@ -1,0 +1,4 @@
+cu.Bluetooth-Incoming-Port   callout  /dev/cu.Bluetooth-Incoming-Port
+cu.usbserial-A50285BI        callout  /dev/cu.usbserial-A50285BI
+tty.Bluetooth-Incoming-Port  tty      /dev/tty.Bluetooth-Incoming-Port
+tty.usbserial-A50285BI       tty      /dev/tty.usbserial-A50285BI

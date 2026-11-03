@@ -113,6 +113,12 @@ func Keys(h Host) []api.ConfigKey {
 			Description: "Run metrics-server in the cluster, for kubectl top"},
 		{Key: api.KeyKubernetesImagesURL, Type: api.TypeString, Default: "", Apply: api.ApplyLive,
 			Description: "Where the cluster's image archive is downloaded from at the first start. Empty uses k3s's release. Its SHA-256 is checked either way"},
+		{Key: api.KeySerialForward, Type: api.TypeBool, Default: true, Apply: api.ApplyLive,
+			Description: "Give Linux your Mac's serial ports, as /dev/cu.* and /dev/tty.* in containers and machines, while macOS keeps them. A port is opened on the Mac when Linux opens it"},
+		{Key: api.KeyKeysForward, Type: api.TypeBool, Default: true, Apply: api.ApplyLive,
+			Description: "Give Linux your Mac's security keys (FIDO), as /dev/hidraw* in containers and machines, while macOS keeps them. A key is opened on the Mac when Linux opens it"},
+		{Key: api.KeyUSBRemembered, Type: api.TypeList, Default: []string{}, Apply: api.ApplyLive,
+			Description: "USB devices given to Linux whenever they are plugged in while Fevom runs, as usb attach --remember adds them: VENDOR:PRODUCT:SERIAL, or VENDOR:PRODUCT@ID for a device with no serial number, with =MACHINE for one given to a machine"},
 	}
 }
 

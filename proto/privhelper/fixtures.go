@@ -23,6 +23,7 @@ var Schema = map[string]contract.Types{
 	MethodDockerSockLink:   {Empty{}, DockerSock{}},
 	MethodDockerSockUnlink: {Empty{}, DockerSock{}},
 	MethodLocalNamesSet:    {LocalNamesParams{}, LocalNames{}},
+	MethodUSBCapture:       {USBCaptureParams{}, USBCaptured{}},
 }
 
 var Pending = map[string]contract.Types{

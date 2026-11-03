@@ -117,24 +117,33 @@ type fakeHost struct {
 	engine *fakeguest.Engine
 	relay  *fakeguest.Relay
 
-	mu             sync.Mutex
-	status         api.Status
-	vm             bool
-	bootID         string
-	marks          []string
-	methods        map[string]daemon.MethodFunc
-	forwards       []string
-	events         []api.DockerEvent
-	changed        chan struct{}
-	agent          *agent.Client
-	starts, checks int
-	rouses, nudges int
-	warnings       map[string]string
-	startErr       error
+	mu                  sync.Mutex
+	status              api.Status
+	vm                  bool
+	bootID              string
+	marks               []string
+	methods             map[string]daemon.MethodFunc
+	forwards            []string
+	events              []api.DockerEvent
+	changed             chan struct{}
+	agent               *agent.Client
+	starts, checks      int
+	rouses, nudges      int
+	warnings            map[string]string
+	startErr            error
+	workEnds, runStarts chan time.Time
 }
 
 func (h *fakeHost) PublishFiles(api.FilesStatus) {}
-func (h *fakeHost) WorkEnded()                   {}
+func (h *fakeHost) WorkEnded()                   { tell(h.workEnds) }
+func (h *fakeHost) RunStarted()                  { tell(h.runStarts) }
+
+func tell(ch chan time.Time) {
+	select {
+	case ch <- time.Now():
+	default:
+	}
+}
 
 func (h *fakeHost) Layout() home.Layout   { return h.layout }
 func (h *fakeHost) Log() *slog.Logger     { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -170,6 +179,7 @@ func (h *fakeHost) WaitStatus(ctx context.Context, until func(api.Status) bool) 
 	return api.Status{}, errors.New("the fake host has no status to wait for")
 }
 func (h *fakeHost) PublishMachine(api.MachinesChanged) {}
+func (h *fakeHost) PublishUSB(api.USBChanged)          {}
 func (h *fakeHost) PublishOperation(api.Operation)     {}
 func (h *fakeHost) Warn(key, text string) {
 	h.mu.Lock()
@@ -264,7 +274,8 @@ func newWorldWith(t *testing.T, opts Options, initial func(*api.Status), values 
 			t.Fatal(err)
 		}
 	}
-	h := &fakeHost{t: t, layout: layout, cfg: cfg, engine: fakeguest.NewEngine(), methods: map[string]daemon.MethodFunc{}, changed: make(chan struct{}, 1)}
+	h := &fakeHost{t: t, layout: layout, cfg: cfg, engine: fakeguest.NewEngine(), methods: map[string]daemon.MethodFunc{}, changed: make(chan struct{}, 1),
+		workEnds: make(chan time.Time, 64), runStarts: make(chan time.Time, 64)}
 	h.relay = &fakeguest.Relay{Engine: h.engine}
 	h.status = api.Status{State: api.StateStopped, Engine: api.EngineStopped}
 	if initial != nil {

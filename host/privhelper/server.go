@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"fev/proto/netplan"
@@ -30,6 +31,7 @@ type Config struct {
 	Logf     func(format string, a ...any)
 	Now      func() time.Time
 	Deadline time.Duration
+	USB      USB
 }
 
 const DefaultDeadline = 10 * time.Second
@@ -47,13 +49,14 @@ type Server struct {
 	bases    api.Bases
 	plan     netplan.Plan
 	plan6    *netplan.Plan6
+	usb      USB
 }
 
 func New(c Config) (*Server, error) {
 	if c.Sys == nil {
 		return nil, errors.New("no system")
 	}
-	s := &Server{rec: c.Record, allowUID: c.AllowUID, root: c.Root, sys: c.Sys, store: c.Store, peerOf: c.PeerOf, logf: c.Logf, now: c.Now, deadline: c.Deadline}
+	s := &Server{rec: c.Record, allowUID: c.AllowUID, root: c.Root, sys: c.Sys, store: c.Store, peerOf: c.PeerOf, logf: c.Logf, now: c.Now, deadline: c.Deadline, usb: c.USB}
 	if s.store == nil {
 		s.store = storeFor(c.Root)
 	}
@@ -139,24 +142,100 @@ func (s *Server) ServeConn(uc *net.UnixConn) {
 		s.logf("uid %d (pid %d, %s): %v", peer.UID, peer.PID, peer.Path, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), s.deadline)
+	deadline := s.deadline
+	if req.Method == api.MethodUSBCapture {
+		deadline = max(deadline, usbCaptureDeadline)
+		uc.SetDeadline(time.Now().Add(deadline))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
+	var endWatch func()
+	if req.Method == api.MethodUSBCapture {
+		endWatch = watchPeer(uc, cancel)
+	}
 	start := time.Now()
-	result, fd, err := s.Call(ctx, req.Method, req.Params)
+	result, fd, after, err := s.call(ctx, req.Method, req.Params)
+	if endWatch != nil {
+		endWatch()
+	}
 	outcome := "ok"
 	if err != nil {
 		outcome = err.Error()
 	}
 	s.logf("uid %d (pid %d, %s): %s %s: %s (%s)", peer.UID, peer.PID, peer.Path, req.Method, bytes.TrimSpace(req.Params), outcome, time.Since(start).Round(time.Millisecond))
-	if werr := api.WriteReply(uc, req, result, err, fd); werr != nil {
+	werr := api.WriteReply(uc, req, result, err, fd)
+	if werr != nil {
 		s.logf("writing the reply to %s: %v", req.Method, werr)
 	}
 	if fd >= 0 {
 		s.sys.CloseFD(fd)
 	}
+	if after != nil && err == nil {
+		uc.Close()
+		after(werr == nil)
+	}
 }
 
 func (s *Server) Call(ctx context.Context, method string, params json.RawMessage) (any, int, error) {
+	r, fd, after, err := s.call(ctx, method, params)
+	if after != nil {
+		go after(true)
+	}
+	return r, fd, err
+}
+
+func (s *Server) call(ctx context.Context, method string, params json.RawMessage) (any, int, func(served bool), error) {
+	if method == api.MethodUSBCapture {
+		var p api.USBCaptureParams
+		if err := decode(params, &p); err != nil {
+			return nil, -1, nil, err
+		}
+		r, fd, after, err := s.usbCapture(ctx, p)
+		return r, fd, after, err
+	}
+	r, fd, err := s.callOne(ctx, method, params)
+	return r, fd, nil, err
+}
+
+func watchPeer(uc *net.UnixConn, cancel context.CancelFunc) func() {
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		t := time.NewTicker(200 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				if peerClosed(uc) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-stopped
+	}
+}
+
+func peerClosed(uc *net.UnixConn) bool {
+	rc, err := uc.SyscallConn()
+	if err != nil {
+		return false
+	}
+	closed := false
+	rc.Control(func(fd uintptr) {
+		var b [1]byte
+		n, _, err := syscall.Recvfrom(int(fd), b[:], syscall.MSG_PEEK|syscall.MSG_DONTWAIT)
+		closed = n == 0 && err == nil
+	})
+	return closed
+}
+
+func (s *Server) callOne(ctx context.Context, method string, params json.RawMessage) (any, int, error) {
 	switch method {
 	case api.MethodHello:
 		if err := decode(params, &api.Empty{}); err != nil {

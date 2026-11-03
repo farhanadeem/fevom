@@ -1,0 +1,39 @@
+{
+  "method": "usb.changed",
+  "notification": true,
+  "params": {
+    "subscription": 1,
+    "devices": [
+      {
+        "id": "01200000",
+        "vendor": 2385,
+        "product": 5734,
+        "vendor_name": "Kingston",
+        "product_name": "DataTraveler 3.0",
+        "speed": "super",
+        "class": 0,
+        "interfaces": [
+          {
+            "class": 8,
+            "subclass": 6,
+            "protocol": 80
+          }
+        ],
+        "state": "attaching",
+        "port": 16,
+        "bus": 1,
+        "address": 3,
+        "bcd_device": 272,
+        "configurations": 1
+      }
+    ],
+    "ports": [
+      {
+        "port": 16,
+        "id": "01200000",
+        "state": "attaching",
+        "speed": "super"
+      }
+    ]
+  }
+}

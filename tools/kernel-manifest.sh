@@ -39,4 +39,5 @@ if [ -n "$check" ]; then
 fi
 tmp=$(mktemp "$image.manifest.XXXXXX")
 printf '%s\n' "$want" >"$tmp"
+chmod 644 "$tmp"
 mv "$tmp" "$image.manifest"

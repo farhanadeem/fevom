@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -10,37 +11,19 @@ import (
 	"fev/host/daemon"
 	"fev/host/docker/engine"
 	"fev/proto/agent"
-	api "fev/proto/daemon"
 )
 
 type quietWorld struct {
 	*world
-	reclaims    chan time.Time
-	seen        chan engine.Event
-	sweeps      chan time.Time
-	sweepAnswer chan *agent.Reclaimed
+	seen chan engine.Event
 }
 
 func newQuietWorld(t *testing.T) *quietWorld {
 	t.Helper()
-	oldDelay, oldLong := ReclaimDelay, LongLived
-	ReclaimDelay, LongLived = 150*time.Millisecond, 100*time.Millisecond
-	t.Cleanup(func() { ReclaimDelay, LongLived = oldDelay, oldLong })
-	q := &quietWorld{world: newWorld(t, Options{Autostart: true}), reclaims: make(chan time.Time, 16), seen: make(chan engine.Event, 64),
-		sweeps: make(chan time.Time, 64), sweepAnswer: make(chan *agent.Reclaimed, 64)}
-	q.m.quiet.call = func(_ context.Context, _ daemon.VM, p agent.ReclaimParams) (*agent.Reclaimed, error) {
-		if p.Running {
-			q.sweeps <- time.Now()
-			select {
-			case r := <-q.sweepAnswer:
-				return r, nil
-			default:
-				return &agent.Reclaimed{}, nil
-			}
-		}
-		q.reclaims <- time.Now()
-		return &agent.Reclaimed{ReclaimedBytes: 1 << 30, FloorMiB: agent.DefaultReclaimFloorMiB}, nil
-	}
+	old := LongLived
+	LongLived = 100 * time.Millisecond
+	t.Cleanup(func() { LongLived = old })
+	q := &quietWorld{world: newWorld(t, Options{Autostart: true}), seen: make(chan engine.Event, 64)}
 	q.m.trimCall = func(context.Context, daemon.VM) (*agent.TrimResult, error) { return &agent.TrimResult{}, nil }
 	q.m.Subscribe(func(e engine.Event) { q.seen <- e })
 	q.boot()
@@ -64,52 +47,39 @@ func (q *quietWorld) emit(kind, action string) {
 	}
 }
 
-func (q *quietWorld) none(why string) {
+func (q *quietWorld) none(ch chan time.Time, why string) {
 	q.t.Helper()
 	select {
-	case <-q.reclaims:
-		q.t.Fatalf("a reclaim %s", why)
-	case <-time.After(3 * ReclaimDelay):
+	case <-ch:
+		q.t.Fatalf("told %s", why)
+	case <-time.After(3 * LongLived):
 	}
 }
 
-func (q *quietWorld) one(since time.Time, why string) {
+func (q *quietWorld) one(ch chan time.Time, why string) {
 	q.t.Helper()
 	select {
-	case at := <-q.reclaims:
-		if at.Sub(since) < ReclaimDelay*3/5 {
-			q.t.Errorf("the reclaim %s came %v after it, before the delay of %v", why, at.Sub(since), ReclaimDelay)
-		}
+	case <-ch:
 	case <-time.After(5 * time.Second):
-		q.t.Fatalf("no reclaim %s", why)
+		q.t.Fatalf("not told %s", why)
 	}
 }
 
-func TestWorkEndingIsFollowedByOneReclaim(t *testing.T) {
+func TestTheEnginesEventsTellTheDaemonWhatEndsWorkAndWhatStarts(t *testing.T) {
 	q := newQuietWorld(t)
-	for _, e := range [][2]string{{"container", "start"}, {"container", "exec_die"}, {"container", "health_status: healthy"}, {"image", "pull"}, {"network", "destroy"}, {"volume", "create"}} {
+	for _, e := range [][2]string{{"container", "exec_die"}, {"container", "health_status: healthy"}, {"image", "pull"}, {"network", "create"}, {"volume", "create"}} {
 		q.emit(e[0], e[1])
 	}
-	q.none("with no work ended")
-	var last time.Time
-	for _, e := range [][2]string{{"container", "die"}, {"container", "destroy"}, {"container", "die"}, {"volume", "destroy"}, {"image", "delete"}} {
+	q.none(q.workEnds, "of work ended with none ended")
+	q.none(q.runStarts, "of a start with none started")
+	q.emit("container", "start")
+	q.one(q.runStarts, "of a container's start")
+	q.none(q.workEnds, "of work ended at a start")
+	for _, e := range [][2]string{{"container", "die"}, {"container", "destroy"}, {"volume", "destroy"}, {"image", "delete"}} {
 		q.emit(e[0], e[1])
-		last = time.Now()
-		time.Sleep(ReclaimDelay / 5)
+		q.one(q.workEnds, "of "+e[0]+" "+e[1])
 	}
-	q.one(last, "after the burst")
-	q.none("a second time for one burst")
-	q.emit("container", "die")
-	q.to(api.StateStopping, api.EngineStopping, "")
-	q.none("after the engine had gone")
-}
-
-func TestWorkOutsideTheEngineEndingIsFollowedByOneReclaim(t *testing.T) {
-	q := newQuietWorld(t)
-	q.none("with no work ended")
-	q.m.WorkEnded()
-	q.one(time.Now(), "after a debug session ended")
-	q.none("a second time for one session")
+	q.none(q.runStarts, "of a start at an end")
 }
 
 func (q *quietWorld) connect() net.Conn {
@@ -130,105 +100,34 @@ func (q *quietWorld) connect() net.Conn {
 	return c
 }
 
-func TestALongConnectionEndingIsWorkEndingAndAQuestionIsNot(t *testing.T) {
+func TestALongConnectionOrALoadEndsWorkAndAQuestionDoesNot(t *testing.T) {
 	q := newQuietWorld(t)
 	q.connect()
 	for i := 0; i < 8; i++ {
-		if got := q.get("/_ping"); got.status != 200 {
-			t.Fatalf("ping: %+v", got)
+		for _, path := range []string{"/_ping", "/v1.47/containers/json", "/v1.47/containers/x/json", "/v1.47/images/json"} {
+			q.get(path)
 		}
-		time.Sleep(ReclaimDelay / 4)
+		time.Sleep(LongLived / 4)
 	}
-	q.none("for questions")
+	q.none(q.workEnds, "of work ended for questions")
 
 	long := q.connect()
 	time.Sleep(LongLived + LongLived/2)
 	long.Close()
-	q.one(time.Now().Add(-ReclaimDelay/5), "after a long connection ended")
-	q.none("a second time")
+	q.one(q.workEnds, "of a long connection's end")
+	q.none(q.workEnds, "twice for one connection")
 
-	stop := make(chan struct{})
-	asked := make(chan struct{})
-	go func() {
-		defer close(asked)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				q.get("/_ping")
-				time.Sleep(ReclaimDelay / 6)
-			}
-		}
-	}()
-	q.emit("container", "die")
-	died := time.Now()
-	select {
-	case at := <-q.reclaims:
-		if at.Sub(died) > 3*ReclaimDelay {
-			t.Errorf("the reclaim came %v after the container died, held off by a client that only asks", at.Sub(died))
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("a client that asks every little while held the reclaim off for ever")
+	q.m.proxy.OnWorkEnded(time.Hour, q.WorkEnded)
+	before := len(q.engine.Stats().Paths)
+	resp, err := q.client().Post("http://docker/v1.47/images/load?quiet=1", "application/x-tar", strings.NewReader("not a tar"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	close(stop)
-	<-asked
-}
-
-func TestAReclaimOwedWhenTheVMIsPausedWaitsForTheWake(t *testing.T) {
-	q := newQuietWorld(t)
-	q.emit("container", "die")
-	q.to(api.StatePaused, api.EngineReady, "")
-	q.none("while paused")
-	woke := time.Now()
-	q.to(api.StateRunning, api.EngineReady, "")
-	q.one(woke, "after the wake")
-	q.none("a second time after the wake")
-	q.to(api.StatePaused, api.EngineReady, "")
-	q.to(api.StateRunning, api.EngineReady, "")
-	q.none("at a wake that owed none")
-}
-
-func TestTheSweepRunsWhileContainersRun(t *testing.T) {
-	oldEvery, oldMax := SweepEvery, SweepMaxEvery
-	SweepEvery, SweepMaxEvery = 100*time.Millisecond, 400*time.Millisecond
-	t.Cleanup(func() { SweepEvery, SweepMaxEvery = oldEvery, oldMax })
-	q := newQuietWorld(t)
-	gap := func(why string, want time.Duration, since time.Time) time.Time {
-		t.Helper()
-		select {
-		case at := <-q.sweeps:
-			if d := at.Sub(since); d < want*3/5 || d > want*3 {
-				t.Errorf("the sweep %s came after %v; want about %v", why, d, want)
-			}
-			return at
-		case <-time.After(5 * time.Second):
-			t.Fatalf("no sweep %s", why)
-		}
-		return time.Time{}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if paths := q.engine.Stats().Paths[before:]; !strings.Contains(strings.Join(paths, " "), "/images/load") {
+		t.Fatalf("the load did not reach the engine: %v", paths)
 	}
-	none := func(why string, wait time.Duration) {
-		t.Helper()
-		select {
-		case <-q.sweeps:
-			t.Fatalf("a sweep %s", why)
-		case <-time.After(wait):
-		}
-	}
-	none("before any container started", 3*SweepEvery)
-	q.emit("container", "start")
-	start := time.Now()
-	q.sweepAnswer <- &agent.Reclaimed{Running: 1, TrimmedBytes: 300 << 20}
-	at := gap("after the start", SweepEvery, start)
-	for _, want := range []time.Duration{SweepEvery, 2 * SweepEvery, 4 * SweepEvery, 4 * SweepEvery} {
-		q.sweepAnswer <- &agent.Reclaimed{Running: 1}
-		at = gap("while one runs", want, at)
-	}
-	q.to(api.StatePaused, api.EngineReady, "")
-	none("while paused", 3*SweepMaxEvery)
-	woke := time.Now()
-	q.sweepAnswer <- &agent.Reclaimed{Running: 0}
-	q.to(api.StateRunning, api.EngineReady, "")
-	gap("after the wake", SweepMaxEvery, woke)
-	none("once none ran", 3*SweepMaxEvery)
+	q.one(q.workEnds, "of a short docker load's end")
+	q.none(q.workEnds, "twice for one load")
 }

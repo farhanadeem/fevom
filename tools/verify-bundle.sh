@@ -39,7 +39,8 @@ for f in Info.plist MacOS/Fevom MacOS/bin/fev Helpers/fevd Helpers/fev-k8s Helpe
 	Resources/guest/debug-agent/arm64/stamp \
 	Resources/guest/debug-agent/amd64/fev-debug-agent Resources/guest/debug-agent/amd64/fev-debug-stage \
 	Resources/guest/debug-agent/amd64/fev-debug Resources/guest/debug-agent/amd64/defaultset.lock \
-	Resources/guest/debug-agent/amd64/stamp; do
+	Resources/guest/debug-agent/amd64/stamp \
+	Resources/guest/migrate/fev-migrate-reader-arm64 Resources/guest/migrate/fev-migrate-reader-amd64; do
 	[ -f "$C/$f" ] || missing="$missing $f"
 done
 for name in fevctl docker docker-compose; do
@@ -147,6 +148,18 @@ if [ -z "$da_bad" ]; then
 	ok "debug-agent: each architecture's own ELF machine, default set and stamp; stages link no C library"
 else
 	bad "debug-agent:$da_bad"
+fi
+mr_bad=
+for pair in arm64:b700 amd64:3e00; do
+	arch=${pair%%:*} machine=${pair#*:}
+	r=$C/Resources/guest/migrate/fev-migrate-reader-$arch
+	[ "$(elf_machine "$r")" = "$machine" ] || mr_bad="$mr_bad $arch:machine"
+	LC_ALL=C grep -aq '/lib/ld-' "$r" 2>/dev/null && mr_bad="$mr_bad $arch:dynamic"
+done
+if [ -z "$mr_bad" ]; then
+	ok "migrate: the volume reader for arm64 and amd64, each its own ELF machine and static"
+else
+	bad "migrate:$mr_bad"
 fi
 
 cd_have=$(codesign -dvvv "$C/Helpers/fev-keysigner" 2>&1 | sed -n 's/^CDHash=//p')

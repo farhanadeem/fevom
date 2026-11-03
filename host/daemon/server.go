@@ -453,6 +453,9 @@ func pumpEvents(c *jsonrpc.Conn, id uint64, sub *EventSub) {
 		case api.OperationProgress:
 			event.Subscription = id
 			err = c.Notify(api.NotifyOperationProgress, event)
+		case api.USBChanged:
+			event.Subscription = id
+			err = c.Notify(api.NotifyUSBChanged, event)
 		}
 		if err != nil {
 			return

@@ -105,6 +105,7 @@ func (h *host) WaitStatus(context.Context, func(api.Status) bool) (api.Status, e
 	return api.Status{}, errors.New("the fake host has no status to wait for")
 }
 func (h *host) PublishMachine(api.MachinesChanged) {}
+func (h *host) PublishUSB(api.USBChanged)          {}
 func (h *host) PublishOperation(api.Operation)     {}
 func (h *host) Warn(key, text string) {
 	h.mu.Lock()
@@ -128,7 +129,8 @@ func (h *host) PublishFiles(status api.FilesStatus) {
 	default:
 	}
 }
-func (h *host) WorkEnded() {}
+func (h *host) WorkEnded()  {}
+func (h *host) RunStarted() {}
 
 type fakeVM struct{ boot string }
 

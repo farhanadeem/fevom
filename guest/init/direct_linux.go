@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -34,6 +36,8 @@ type direct struct {
 	unredirected map[netip.AddrPort]bool
 	services     []fw.ServiceTarget
 	k8sweb       string
+	inForce      *fw.Direct
+	bridges      string
 }
 
 func newDirect(s *system) *direct {
@@ -47,7 +51,12 @@ func newDirect(s *system) *direct {
 		was = st.State
 		mu.Unlock()
 		if became {
-			go d.apply("the engine is ready")
+			go func() {
+				d.mu.Lock()
+				defer d.mu.Unlock()
+				d.inForce = nil
+				d.applyLocked("the engine is ready")
+			}()
 		}
 	})
 	return d
@@ -133,11 +142,62 @@ func (d *direct) applyLocked(why string) error {
 		rules.TunnelMac6, rules.Names6, rules.Index6 = p6.TunnelMac6(), p6.Names6(), p6.Name6(plan.Index())
 		rules.Targets6, rules.Machines6, rules.MachineTargets6 = d.targets6, p6.Subnet(netplan.Subnet6Machines), d.machines6
 	}
+	rules.Unredirected = maps.Clone(rules.Unredirected)
 	tool := fw.Tool{Root: engineImage, Reaper: d.s.reaper}
-	if err := tool.Apply(rules.Script); err != nil {
+	bridges := bridgeNames()
+	if d.inForce != nil && bridges != "" && bridges == d.bridges {
+		up, ok := rules.NamesUpdate(*d.inForce)
+		up6, ok6 := rules.NamesUpdate6(*d.inForce)
+		if ok && ok6 {
+			err := error(nil)
+			if up != "" {
+				err = tool.Restore(up)
+			}
+			if err == nil && up6 != "" {
+				err = tool.Restore6(up6)
+			}
+			if err == nil {
+				d.inForce = &rules
+				d.k8sWeb(tool, https, why)
+				if up != "" || up6 != "" {
+					d.s.log.Logf(logbuf.Info, "init: the direct path's rules updated (%s): %d names", why, len(d.targets))
+				}
+				return nil
+			}
+			d.s.log.Logf(logbuf.Info, "init: the direct path's names could not be updated (%s), so every rule is made again: %v", why, err)
+		}
+	}
+	d.inForce = nil
+	var seen fw.Tables
+	if err := tool.Apply(func(now fw.Tables) string {
+		seen = now
+		return rules.Script(now)
+	}); err != nil {
 		d.s.log.Logf(logbuf.Error, "init: the direct path's rules (%s): %v", why, err)
 		return err
 	}
+	d.k8sWeb(tool, https, why)
+	whole := true
+	if rules.TunnelMac6.IsValid() {
+		if err := tool.Apply6(rules.Script6); err != nil {
+			d.s.log.Logf(logbuf.Error, "init: the direct path's IPv6 rules (%s): %v", why, err)
+			whole = false
+		}
+	}
+	if whole {
+		d.inForce = &rules
+		d.bridges = bridges
+		for _, br := range strings.Fields(bridges) {
+			if !seen.Mentions("filter", br) {
+				d.bridges = ""
+			}
+		}
+	}
+	d.s.log.Logf(logbuf.Info, "init: the direct path's rules made (%s): %d names", why, len(d.targets))
+	return nil
+}
+
+func (d *direct) k8sWeb(tool fw.Tool, https bool, why string) {
 	if k8sweb := fw.K8sWeb(d.services, netplan.WebHTTPPort, netplan.WebHTTPSPort, d.web.Load(), https); k8sweb != d.k8sweb && (d.k8sweb != "" || k8sweb != fw.K8sWebNone) {
 		if err := tool.Nft(k8sweb); err != nil {
 			d.s.log.Logf(logbuf.Error, "init: the cluster's LoadBalancers' web ports (%s): %v", why, err)
@@ -145,13 +205,21 @@ func (d *direct) applyLocked(why string) error {
 			d.k8sweb = k8sweb
 		}
 	}
-	if rules.TunnelMac6.IsValid() {
-		if err := tool.Apply6(rules.Script6); err != nil {
-			d.s.log.Logf(logbuf.Error, "init: the direct path's IPv6 rules (%s): %v", why, err)
+}
+
+func bridgeNames() string {
+	links, err := netlink.LinkList()
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, l := range links {
+		if l.Type() == "bridge" {
+			names = append(names, l.Attrs().Name)
 		}
 	}
-	d.s.log.Logf(logbuf.Info, "init: the direct path's rules made (%s): %d names", why, len(d.targets))
-	return nil
+	slices.Sort(names)
+	return strings.Join(names, " ")
 }
 
 func (s *system) DomainsSet(p api.DomainsParams) (api.DomainsApplied, error) {

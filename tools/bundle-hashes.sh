@@ -1,9 +1,9 @@
 #!/bin/sh
-# The SHA-256 of every file of a built Fevom.app, its code signatures taken
-# out, so that a build of a release's tag can be compared with the release
-# whoever signed each.
+# The SHA-256 and mode of every file of a built Fevom.app, its code
+# signatures taken out, so that a build of a release's tag can be compared
+# with the release whoever signed each.
 #
-#   tools/bundle-hashes.sh APP|DMG                print "HASH  PATH" for each file, and "link  PATH -> TARGET"
+#   tools/bundle-hashes.sh APP|DMG                print "HASH  MODE  PATH" for each file, "dir  MODE  PATH", "link  PATH -> TARGET"
 #   tools/bundle-hashes.sh --check LIST APP|DMG   compare with LIST (a release's Fevom-vX.Y.Z.sha256); fail on a difference
 #
 # DMG is a release's disk image, whose Fevom.app is read.
@@ -39,6 +39,7 @@ case "$app" in
 	;;
 esac
 [ -d "$app/Contents" ] || usage
+app=$(cd "$app" && pwd -P)
 
 ditto "$app" "$tmp/app"
 find "$tmp/app" -type f | while IFS= read -r f; do
@@ -48,12 +49,14 @@ find "$tmp/app" -type f | while IFS= read -r f; do
 done
 (
 	cd "$tmp/app"
-	find . \( -type f -o -type l \) ! -path '*/_CodeSignature/*' ! -name CodeResources | sed 's|^\./||' | LC_ALL=C sort |
+	find . -mindepth 1 \( -name _CodeSignature -prune \) -o ! -name CodeResources -print | sed 's|^\./||' | LC_ALL=C sort |
 		while IFS= read -r f; do
 			if [ -L "$f" ]; then
 				printf 'link  %s -> %s\n' "$f" "$(readlink "$f")"
+			elif [ -d "$f" ]; then
+				printf 'dir  %s  %s\n' "$(stat -f %Lp "$app/$f")" "$f"
 			else
-				printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"
+				printf '%s  %s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$(stat -f %Lp "$app/$f")" "$f"
 			fi
 		done
 ) >"$tmp/hashes"
@@ -63,7 +66,7 @@ if [ -z "$list" ]; then
 	exit 0
 fi
 if diff "$list" "$tmp/hashes" >"$tmp/diff"; then
-	echo "the same: $(wc -l <"$tmp/hashes" | tr -d ' ') files and links"
+	echo "the same: $(wc -l <"$tmp/hashes" | tr -d ' ') files, directories and links"
 else
 	echo "different (< $list, > this build):" >&2
 	grep '^[<>]' "$tmp/diff" >&2

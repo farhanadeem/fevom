@@ -22,7 +22,7 @@ import (
 
 var verbs = []string{
 	MethodHello, MethodTunnelOpen, MethodRoutesSet, MethodPortBind, MethodDockerSockLink,
-	MethodDockerSockUnlink, MethodLocalNamesSet, MethodResolverSet, MethodResolverClear,
+	MethodDockerSockUnlink, MethodLocalNamesSet, MethodResolverSet, MethodResolverClear, MethodUSBCapture,
 }
 
 func TestTheFixturesMatchTheSchema(t *testing.T) {
@@ -104,6 +104,11 @@ func TestTheExamplesObeyTheRules(t *testing.T) {
 			ap, err := netip.ParseAddrPort(r.Address)
 			if CheckPort(p) != nil || err != nil || !ap.Addr().IsLoopback() || int(ap.Port()) != p.Port {
 				t.Errorf("port.bind %+v: %+v", p, r)
+			}
+		case MethodUSBCapture:
+			p, r := bind[USBCaptureParams](t, fx.Params), bind[USBCaptured](t, fx.Result)
+			if CheckUSBCapture(p) != nil || r.Name == "" || r.Speed == "" {
+				t.Errorf("usb.capture %+v: %+v", p, r)
 			}
 		case MethodLocalNamesSet:
 			p, r := bind[LocalNamesParams](t, fx.Params), bind[LocalNames](t, fx.Result)
@@ -457,5 +462,32 @@ func TestRoutesTakeTheNAT64TwinsOfTheBaseAlone(t *testing.T) {
 		if _, err := CheckRoutesNAT64(bases, []netip.Prefix{pref}, []string{s}); err == nil {
 			t.Errorf("%s was taken", s)
 		}
+	}
+}
+
+func TestAUSBCaptureMustNameItsDevice(t *testing.T) {
+	good := USBCaptureParams{RegistryID: 0x100001191, Vendor: 0x951, Product: 0x1666, Serial: "E0D5", Location: 0x2110000}
+	if err := CheckUSBCapture(good); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*USBCaptureParams){
+		"no entry":      func(p *USBCaptureParams) { p.RegistryID = 0 },
+		"no location":   func(p *USBCaptureParams) { p.Location = 0 },
+		"a long serial": func(p *USBCaptureParams) { p.Serial = strings.Repeat("x", MaxUSBSerial+1) },
+		"a newline":     func(p *USBCaptureParams) { p.Serial = "a\nb" },
+		"a NUL in it":   func(p *USBCaptureParams) { p.Serial = "a\x00" },
+	} {
+		p := good
+		change(&p)
+		var r Refusal
+		if err := CheckUSBCapture(p); !errors.As(err, &r) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if !Speaks(ProtocolVersion) || !Speaks(1) || Speaks(ProtocolVersion+1) || Speaks(0) {
+		t.Error("Speaks takes the wrong versions")
+	}
+	if ProtocolUSB > ProtocolVersion {
+		t.Error("usb.capture is of a later protocol than this one")
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"fev/host/docker/dockerctx"
 	"fev/host/files"
 	"fev/host/images"
+	"fev/host/migrate"
 	"fev/host/netstack"
 	"fev/host/nfsview"
 	"fev/host/power"
@@ -81,7 +82,6 @@ func modules(layout home.Layout, share *vm.Share, fakeVM, autostart, ownHome boo
 	}
 	engine := docker.New(docker.Options{
 		Trimmed:       trimmed,
-		Quiet:         quiet,
 		Autostart:     autostart,
 		DockerConfig:  dockerConfig(fakeVM, ownHome),
 		CompatLink:    os.Getenv("FEV_COMPAT_SOCKET"),
@@ -112,6 +112,13 @@ func modules(layout home.Layout, share *vm.Share, fakeVM, autostart, ownHome boo
 	} else {
 		machines.DebugAgentDir = bundle.DebugAgent(bundle.Self())
 	}
+	machines.Migrate = daemon.MigrateOptions{Env: migrateEnv(fakeVM, ownHome), Forwards: engine.Forwards,
+		DockerSocket: filepath.Join(layout.RunDir(), docker.SocketName), ReaderPrefix: os.Getenv("FEV_MIGRATE_READER_PREFIX")}
+	if r := os.Getenv("FEV_MIGRATE_READERS"); r != "" {
+		machines.Migrate.Readers = r
+	} else {
+		machines.Migrate.Readers = bundle.Migrate(bundle.Self())
+	}
 	if trustFile != "" {
 		machines.Trust = daemon.TrustFromFile(trustFile)
 	}
@@ -120,7 +127,8 @@ func modules(layout home.Layout, share *vm.Share, fakeVM, autostart, ownHome boo
 		machines.View = view.MachinePath
 	}
 	storageCalls := &daemon.StorageCalls{Machines: machines, Share: share}
-	list := []daemon.Module{plan, engine, shared, sshAgent, emulation}
+	memory := &daemon.Memory{After: quiet}
+	list := []daemon.Module{plan, engine, memory, shared, sshAgent, emulation}
 	if view != nil {
 		list = append(list, view)
 	}
@@ -141,6 +149,7 @@ func modules(layout home.Layout, share *vm.Share, fakeVM, autostart, ownHome boo
 	list = append(list, &daemon.K8s{Names: n.names, Network: network, Machines: machines, Forwards: engine.SetK8sForwards,
 		ForwardList: engine.K8sForwards, Taken: plan.Taken, Fence: engine.Fence, Freed: engine.Freed,
 		Kubeconfig: kubeconfigOf(layout, fakeVM, ownHome)})
+	list = append(list, usbModule(layout, network, machines))
 	if !fakeVM {
 		list = append(list, &daemon.Setting{Key: api.KeyNetworkHostLoopback, Apply: func(on bool) { noHostLoopback.Store(!on) }})
 	}
@@ -200,6 +209,26 @@ func kubeconfigOf(layout home.Layout, fakeVM, ownHome bool) string {
 		return ""
 	}
 	return kubeconfig.DefaultPath(os.Getenv("KUBECONFIG"), user)
+}
+
+func migrateEnv(fakeVM, ownHome bool) func() migrate.Env {
+	if h := os.Getenv("FEV_MIGRATE_HOME"); h != "" {
+		return func() migrate.Env {
+			return migrate.Env{Home: h, SystemSocket: filepath.Join(h, "var", "run", "docker.sock"),
+				Path: []string{filepath.Join(h, "bin")}}
+		}
+	}
+	if fakeVM || ownHome {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return func() migrate.Env {
+		return migrate.Env{Home: home, DockerHost: os.Getenv("DOCKER_HOST"), DockerConfig: os.Getenv("DOCKER_CONFIG"),
+			TmpDir: os.Getenv("TMPDIR"), Path: []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".rd", "bin")}}
+	}
 }
 
 func debugDockerConfig(fakeVM, ownHome bool) string {
@@ -530,6 +559,7 @@ func main() {
 		timing := daemon.DefaultTiming().Capped(most)
 		opts.Timing = &timing
 		docker.CapBounds(most)
+		daemon.ReclaimBound = min(daemon.ReclaimBound, most)
 	}
 	if *powerInject {
 		opts.PowerInject = filepath.Join(layout.RunDir(), "power.sock")

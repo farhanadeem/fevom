@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 
-	"github.com/klauspost/compress/zstd"
 	"golang.org/x/sys/unix"
 
+	"fev/host/migrate"
 	"fev/proto/agent"
 	api "fev/proto/daemon"
 	"fev/proto/jsonrpc"
@@ -178,36 +179,54 @@ func (m *Machines) importVolume(ctx context.Context, params json.RawMessage) (an
 		return nil, jsonrpc.Errorf(api.CodeFailed, "%s is not a file", path)
 	}
 	read := &countReader{r: f}
-	zr, err := zstd.NewReader(read)
+	a, err := migrate.OpenArchive(read)
 	if err != nil {
 		f.Close()
 		return nil, jsonrpc.Errorf(api.CodeFailed, "%s: %v", path, err)
 	}
 	fail := func(code int, format string, args ...any) (any, error) {
-		zr.Close()
+		a.Close()
 		f.Close()
 		return nil, jsonrpc.Errorf(code, format, args...)
 	}
-	cfg, body, err := readArchiveConfig(zr, "a Docker volume's")
-	if err != nil {
-		return fail(api.CodeFailed, "%s: %v", path, err)
-	}
-	var was agent.VolumeArchiveConfig
-	raw, _ := json.Marshal(cfg)
-	json.Unmarshal(raw, &was)
-	if was.Kind != agent.VolumeArchiveKind {
-		return fail(api.CodeFailed, "%s: this is not a Docker volume's archive (a machine's is made with fev import)", path)
-	}
+	var body io.Reader
+	imp := agent.VolumeImportParams{}
 	name := p.Name
-	if name == "" {
-		name = was.Name
+	switch a.Shape {
+	case migrate.ShapeFev:
+		cfg, b, err := readArchiveConfig(a.Tar, "a Docker volume's")
+		if err != nil {
+			return fail(api.CodeFailed, "%s: %v", path, err)
+		}
+		var was agent.VolumeArchiveConfig
+		raw, _ := json.Marshal(cfg)
+		json.Unmarshal(raw, &was)
+		if was.Kind != agent.VolumeArchiveKind {
+			return fail(api.CodeFailed, "%s: this is not a Docker volume's archive (a machine's is made with fev import)", path)
+		}
+		if name == "" {
+			name = was.Name
+		}
+		body = b
+	case migrate.ShapeMachineRecord:
+		return fail(api.CodeFailed, "%s: this is a machine's archive: fev import makes a machine of it", path)
+	default:
+		if name == "" {
+			name = a.Name
+		}
+		if name == "" {
+			return fail(jsonrpc.CodeInvalidParams, "%s holds a volume's files and no name: name the volume (-n)", path)
+		}
+		imp.Layout = agent.VolumeLayoutRoot
+		body = a.Tar
 	}
 	if err := agent.CheckVolumeName(name); err != nil {
 		return fail(jsonrpc.CodeInvalidParams, "the volume's name: %v", err)
 	}
+	imp.Name = name
 	return m.ops.Start(ctx, api.MethodVolumesImport, name, agent.PhaseArchive, func(op *Operation) {
 		defer f.Close()
-		defer zr.Close()
+		defer a.Close()
 		octx := op.Context()
 		client, err := m.engineGuest(octx)
 		if err != nil {
@@ -225,7 +244,7 @@ func (m *Machines) importVolume(ctx context.Context, params json.RawMessage) (an
 			op.Progress(agent.PhaseArchive, n, total)
 		}
 		read.on.Store(&on)
-		gop, err := client.VolumeImport(octx, name, func(p agent.OperationProgress) {
+		gop, err := client.VolumeImportWith(octx, imp, func(p agent.OperationProgress) {
 			if p.State != agent.OperationRunning {
 				g.progress(p)
 			}

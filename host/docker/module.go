@@ -46,7 +46,6 @@ type Options struct {
 	Binds         Binds
 	Containers    Containers
 	Trimmed       func()
-	Quiet         func()
 	LowPorts      forward.LowBinder
 	BeforeRestart func(ctx context.Context, vm daemon.VM) error
 }
@@ -166,7 +165,6 @@ type Module struct {
 	trimOwed                 bool
 	paused                   bool
 	trimArming               uint64
-	quiet                    *quiet
 	uplink                   netip.Addr
 	uplinkCall               func(ctx context.Context, vm daemon.VM) netip.Addr
 	trimCall                 func(ctx context.Context, vm daemon.VM) (*agent.TrimResult, error)
@@ -191,7 +189,7 @@ func New(opts Options) *Module {
 	if opts.CompatLink == "" {
 		opts.CompatLink = CompatLink
 	}
-	return &Module{opts: opts, quiet: newQuiet(), subs: map[int]func(engine.Event){}, restarts: map[*restartWait]struct{}{}, trimCall: func(ctx context.Context, vm daemon.VM) (*agent.TrimResult, error) {
+	return &Module{opts: opts, subs: map[int]func(engine.Event){}, restarts: map[*restartWait]struct{}{}, trimCall: func(ctx context.Context, vm daemon.VM) (*agent.TrimResult, error) {
 		return vm.Agent().StorageTrim(ctx, agent.TrimParams{})
 	}, configState: api.EngineConfigNone, streams: make(chan struct{}, agent.MaxStreams),
 		refusals: make(chan struct{}, maxRefusals),
@@ -230,8 +228,6 @@ var errNoAgent = errors.New("the guest's agent is not connected")
 
 func (m *Module) Name() string { return "docker" }
 
-func (m *Module) WorkEnded() { m.quiet.ended() }
-
 func (m *Module) Marks() []string { return []string{boottrace.DockerReleased} }
 
 func (m *Module) Socket() string { return filepath.Join(m.host.Layout().RunDir(), SocketName) }
@@ -249,9 +245,7 @@ func (m *Module) Start(h daemon.Host) error {
 		return err
 	}
 	m.proxy = p
-	m.quiet.log = m.log
-	m.quiet.after = m.opts.Quiet
-	p.OnLongClose(LongLived, m.quiet.ended)
+	p.OnWorkEnded(LongLived, h.WorkEnded)
 	h.Mark(MarkSockBound)
 	if !m.opts.Autostart {
 		switch {
@@ -289,6 +283,8 @@ func (m *Module) Start(h daemon.Host) error {
 	m.applyContext(h.Config().Bool(api.KeyDockerSetContext))
 	return nil
 }
+
+func (m *Module) Forwards() []api.Forward { return m.table.List() }
 
 func (m *Module) retry(_ context.Context, params json.RawMessage) (any, error) {
 	p, err := jsonrpc.Bind[api.ForwardsRetryParams](params)
@@ -461,7 +457,6 @@ func (m *Module) StateChanged(st api.Status) {
 			m.parked = true
 			m.proxy.Park(func() { m.host.Rouse(false) }, func() { go m.host.CheckAlive() })
 			m.pauseTrim(true)
-			m.quiet.pause(true)
 		}
 		return
 	}
@@ -472,7 +467,6 @@ func (m *Module) StateChanged(st api.Status) {
 			m.parked = false
 			released := m.proxy.Release(m.dial)
 			m.pauseTrim(false)
-			m.quiet.pause(false)
 			m.log.Info("docker: the VM is resumed", "boot", m.bootID, "held", released.Joined, "abandoned", released.Abandoned)
 		}
 		return
@@ -572,7 +566,6 @@ func (m *Module) up(vm daemon.VM) {
 	m.mu.Lock()
 	m.trimVM = vm
 	m.mu.Unlock()
-	m.quiet.up(vm)
 	enginePath := vm.VsockPath(portEngine)
 	dial := func(ctx context.Context) (net.Conn, error) { return vsock.Dial(ctx, enginePath) }
 	m.dial = dial
@@ -619,7 +612,6 @@ func (m *Module) down() {
 	m.trimVM, m.trimOwed, m.paused = nil, false, false
 	m.running, m.counted = nil, false
 	m.mu.Unlock()
-	m.quiet.down()
 	m.host.Warn(WarnFeed, "")
 	m.stop()
 	<-m.watched
@@ -859,10 +851,10 @@ func (s sink) Event(e engine.Event) {
 		s.m.removed()
 	}
 	if ends(e) {
-		s.m.quiet.ended()
+		s.m.host.WorkEnded()
 	}
 	if e.Type == engine.TypeContainer && e.Action == "start" {
-		s.m.quiet.started()
+		s.m.host.RunStarted()
 	}
 	switch e.Type {
 	case engine.TypeContainer, engine.TypeNetwork, engine.TypeVolume, engine.TypeImage:

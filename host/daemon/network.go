@@ -288,14 +288,14 @@ func (n *Network) open() {
 	n.hello = &hello
 	n.mu.Unlock()
 	if n.Hello != nil {
-		if hello.ProtocolVersion == priv.ProtocolVersion {
+		if priv.Speaks(hello.ProtocolVersion) {
 			h := hello
 			n.Hello(&h)
 		} else {
 			n.Hello(nil)
 		}
 	}
-	if hello.ProtocolVersion != priv.ProtocolVersion {
+	if !priv.Speaks(hello.ProtocolVersion) {
 		n.mu.Lock()
 		n.reason, n.failure = api.DirectOutdated, ""
 		n.mu.Unlock()
@@ -414,7 +414,7 @@ func (n *Network) linkAlone() {
 		n.host.Log().Info("docker.sock: no admin helper to make the link", "err", err)
 		return
 	}
-	if hello.ProtocolVersion != priv.ProtocolVersion {
+	if !priv.Speaks(hello.ProtocolVersion) {
 		return
 	}
 	n.link(&hello)
@@ -603,7 +603,7 @@ func (n *Network) publishWith(conflicts []api.RouteConflict) {
 	block := &api.NetworkStatus{Subnet: plan.Base().String(), Subnet6: n.cfg.String(api.KeyNetworkSubnet6)}
 	if n.hello != nil {
 		block.Helper = &api.HelperStatus{ProtocolVersion: n.hello.ProtocolVersion, SecurityLevel: n.hello.SecurityLevel, Build: n.hello.Build,
-			Outdated: n.hello.SecurityLevel < priv.SecurityLevel}
+			Outdated: n.hello.SecurityLevel < priv.SecurityLevel || n.hello.ProtocolVersion < priv.ProtocolVersion}
 	}
 	switch {
 	case n.tun != nil:
@@ -644,7 +644,7 @@ func (n *Network) publishWith(conflicts []api.RouteConflict) {
 	case n.tun == nil && n.reason == api.DirectHelperOff:
 		warning = "fev's admin helper is switched off (System Settings, General, Login Items): direct access and names on this Mac are off until it is on"
 	case block.Helper != nil && block.Helper.Outdated:
-		warning = `fev's admin helper lacks a fix this build has: run "sudo fev setup --admin"`
+		warning = `fev's admin helper is older than this build: run "sudo fev setup --admin"`
 	}
 	n.mu.Unlock()
 	n.host.Warn(WarnHelper, warning)
@@ -662,7 +662,7 @@ func (n *Network) Reroute(why string) {
 
 func (n *Network) HelperCall(method string, params, result any) error {
 	n.mu.Lock()
-	ok := n.hello != nil && n.hello.ProtocolVersion == priv.ProtocolVersion && !n.closed && n.offReason() == ""
+	ok := n.hello != nil && priv.Speaks(n.hello.ProtocolVersion) && !n.closed && n.offReason() == ""
 	n.mu.Unlock()
 	if !ok {
 		return errNoHelper

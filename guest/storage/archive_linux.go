@@ -9,13 +9,17 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"fev/guest/internal/btrfs"
+	"fev/guest/internal/sparsetar"
 )
+
+var recordConfig = regexp.MustCompile(`^_[A-Za-z0-9][A-Za-z0-9_-]*/v[0-9]+/config\.json$`)
 
 const (
 	ArchiveConfig    = "_fev/v1/config.json"
@@ -75,7 +79,7 @@ func (m *Machines) Export(name string, config []byte, w io.Writer, freeze Freeze
 
 func writeArchive(w io.Writer, config []byte, root, prefix string, progress func(int64)) (int64, error) {
 	cw := &countWriter{w: w}
-	tw := tar.NewWriter(cw)
+	tw := sparsetar.NewWriter(cw)
 	now := time.Now()
 	for _, h := range []*tar.Header{
 		{Typeflag: tar.TypeDir, Name: "_fev/", Mode: 0o755, ModTime: now, Format: tar.FormatPAX},
@@ -105,7 +109,7 @@ func writeArchive(w io.Writer, config []byte, root, prefix string, progress func
 	return cw.n, nil
 }
 
-func writeTree(tw *tar.Writer, root, prefix string, after func()) error {
+func writeTree(tw *sparsetar.Writer, root, prefix string, after func()) error {
 	links := map[[2]uint64]string{}
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -161,22 +165,18 @@ func writeTree(tw *tar.Writer, root, prefix string, after func()) error {
 		if err := xattrs(p, h); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if err := tw.WriteHeader(h); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		if h.Typeflag == tar.TypeReg && h.Size > 0 {
+		if h.Typeflag == tar.TypeReg {
 			f, err := os.OpenFile(p, os.O_RDONLY|unix.O_NOFOLLOW, 0)
 			if err != nil {
 				return err
 			}
-			n, err := io.Copy(tw, f)
+			err = tw.WriteFile(h, f)
 			f.Close()
-			if err == nil && n != h.Size {
-				err = fmt.Errorf("read %d bytes of %d", n, h.Size)
-			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
+		} else if err := tw.WriteHeader(h); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		if after != nil {
 			after()
@@ -257,7 +257,8 @@ func (m *Machines) ImportWith(name string, r io.Reader, unpack Unpacker, prepare
 }
 
 func importInto(root, prefix string, r io.Reader, unpack Unpacker) ([]byte, []string, int64, error) {
-	tr := tar.NewReader(r)
+	ew := &endWatch{r: r}
+	tr := tar.NewReader(ew)
 	var config []byte
 	var h *tar.Header
 	var err error
@@ -270,7 +271,10 @@ func importInto(root, prefix string, r io.Reader, unpack Unpacker) ([]byte, []st
 			return nil, nil, 0, err
 		}
 		n := strings.TrimPrefix(path.Clean("/"+h.Name), "/")
-		if n == ArchiveConfig {
+		if n == "" {
+			continue
+		}
+		if n == ArchiveConfig || recordConfig.MatchString(n) {
 			if h.Size > MaxArchiveConfig {
 				return nil, nil, 0, fmt.Errorf("%s is %d bytes, more than %d", ArchiveConfig, h.Size, MaxArchiveConfig)
 			}
@@ -279,7 +283,7 @@ func importInto(root, prefix string, r io.Reader, unpack Unpacker) ([]byte, []st
 			}
 			continue
 		}
-		if n == "_fev" || strings.HasPrefix(n, "_fev/") {
+		if strings.HasPrefix(n, "_") && !strings.HasPrefix(n, prefix) {
 			continue
 		}
 		if n == prefix || strings.HasPrefix(n, prefix+"/") {
@@ -295,67 +299,87 @@ func importInto(root, prefix string, r io.Reader, unpack Unpacker) ([]byte, []st
 		return nil, nil, 0, err
 	}
 	defer dir.Close()
-	pr, pw := io.Pipe()
-	type result struct {
-		warnings []string
-		err      error
+	e := &underPrefix{tr: tr, first: h, prefix: prefix}
+	_, warnings, err := unpack(int(dir.Fd()), e)
+	if err == nil {
+		err = e.err
 	}
-	done := make(chan result, 1)
-	go func() {
-		_, w, err := unpack(int(dir.Fd()), pr)
-		if err != nil {
-			pr.CloseWithError(err)
-		} else {
-			io.Copy(io.Discard, pr)
-		}
-		done <- result{w, err}
-	}()
-	tw := tar.NewWriter(pw)
-	var entries int64
-	werr := func() error {
-		for {
-			entries++
-			rel, ok := strings.CutPrefix(path.Clean("/"+h.Name), "/"+prefix)
-			if !ok || (rel != "" && !strings.HasPrefix(rel, "/")) {
-				return fmt.Errorf("the archive holds %q after its root began", h.Name)
-			}
-			h.Name = "." + rel
-			if h.Typeflag == tar.TypeDir {
-				h.Name += "/"
-			}
-			if h.Typeflag == tar.TypeLink {
-				target, ok := strings.CutPrefix(path.Clean("/"+h.Linkname), "/"+prefix+"/")
-				if !ok {
-					return fmt.Errorf("%s links to %q, outside the root", h.Name, h.Linkname)
-				}
-				h.Linkname = target
-			}
-			h.Xattrs = nil
-			h.Format = tar.FormatPAX
-			if err := tw.WriteHeader(h); err != nil {
-				return err
-			}
-			if h.Typeflag == tar.TypeReg {
-				if _, err := io.Copy(tw, tr); err != nil {
-					return err
-				}
-			}
-			h, err = tr.Next()
-			if err == io.EOF {
-				return tw.Close()
-			}
-			if err != nil {
-				return err
-			}
-		}
-	}()
-	pw.CloseWithError(werr)
-	res := <-done
-	if res.err != nil {
-		return nil, nil, 0, res.err
+	if err == nil {
+		err = ew.check()
 	}
-	if werr != nil {
-		return nil, nil, 0, werr
+	if err != nil {
+		return nil, nil, 0, err
 	}
-	return config, res.warnings, entries, nil
+	return config, warnings, e.entries, nil
 }
+
+type endWatch struct {
+	r         io.Reader
+	eof, held bool
+}
+
+func (e *endWatch) Read(p []byte) (int, error) {
+	if e.held {
+		e.held, e.eof = false, true
+		return 0, io.EOF
+	}
+	n, err := e.r.Read(p)
+	if err == io.EOF {
+		if n > 0 {
+			e.held = true
+			return n, nil
+		}
+		e.eof = true
+	}
+	return n, err
+}
+
+func (e *endWatch) check() error {
+	if e.eof {
+		return errors.New("the archive ends without its end-of-archive blocks: it was cut short")
+	}
+	return nil
+}
+
+type underPrefix struct {
+	tr      *tar.Reader
+	first   *tar.Header
+	prefix  string
+	entries int64
+	err     error
+}
+
+func (u *underPrefix) Next() (*tar.Header, error) {
+	h := u.first
+	u.first = nil
+	if h == nil {
+		var err error
+		if h, err = u.tr.Next(); err != nil {
+			if err != io.EOF {
+				u.err = err
+			}
+			return nil, err
+		}
+	}
+	u.entries++
+	rel, ok := strings.CutPrefix(path.Clean("/"+h.Name), "/"+u.prefix)
+	if !ok || (rel != "" && !strings.HasPrefix(rel, "/")) {
+		u.err = fmt.Errorf("the archive holds %q after its root began", h.Name)
+		return nil, u.err
+	}
+	h.Name = "." + rel
+	if h.Typeflag == tar.TypeDir {
+		h.Name += "/"
+	}
+	if h.Typeflag == tar.TypeLink {
+		target, ok := strings.CutPrefix(path.Clean("/"+h.Linkname), "/"+u.prefix+"/")
+		if !ok {
+			u.err = fmt.Errorf("%s links to %q, outside the root", h.Name, h.Linkname)
+			return nil, u.err
+		}
+		h.Linkname = target
+	}
+	return h, nil
+}
+
+func (u *underPrefix) Read(p []byte) (int, error) { return u.tr.Read(p) }

@@ -1,0 +1,40 @@
+{
+  "method": "migrate.sources",
+  "params": {},
+  "result": {
+    "sources": [
+      {
+        "id": "7f3c1e9a-2b4d-4c8e-9f10-5a6b7c8d9e0f",
+        "socket": "unix:///Users/ada/.docker/run/docker.sock",
+        "found": [
+          "context desktop-linux",
+          "default socket"
+        ],
+        "state": "running",
+        "kind": "docker-desktop",
+        "name": "docker-desktop",
+        "operating_system": "Docker Desktop",
+        "version": "29.0.1",
+        "architecture": "aarch64",
+        "containers": 7,
+        "images": 23,
+        "volumes": 5,
+        "networks": 2
+      },
+      {
+        "socket": "unix:///Users/ada/.colima/default/docker.sock",
+        "found": [
+          "context colima",
+          "default socket"
+        ],
+        "state": "stopped",
+        "kind": "colima",
+        "can_start": true,
+        "containers": 0,
+        "images": 0,
+        "volumes": 0,
+        "networks": 0
+      }
+    ]
+  }
+}

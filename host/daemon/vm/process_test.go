@@ -589,3 +589,32 @@ func TestEachBootSaysWhatTheDataImageOccupies(t *testing.T) {
 		t.Errorf("the second boot's figure is the first's: %q (first %s)", got, word)
 	}
 }
+
+func TestTheSystemImageIsGivenToBeMapped(t *testing.T) {
+	p := standIn(t)
+	root := filepath.Dir(p.Dir)
+	p.DataImage, p.SystemImage = filepath.Join(root, "data.img"), filepath.Join(root, "system.img")
+	if err := os.WriteFile(p.DataImage, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newRecorder()
+	inst, err := p.Start(vm.Spec{CPUs: 1, MemMiB: 64}, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-r.conns
+	inst.Stop()
+	wait(t, r)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	want := "disks: " + p.DataImage + "; pmem: " + p.SystemImage
+	for _, l := range r.vmm {
+		if strings.Contains(l, "disks: ") {
+			if !strings.HasSuffix(l, want) {
+				t.Errorf("the stand-in was given %q, want %q", l, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("the stand-in logged no disks: %q", r.vmm)
+}

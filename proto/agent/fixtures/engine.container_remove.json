@@ -1,0 +1,14 @@
+{
+  "method": "engine.container_remove",
+  "params": {
+    "container": "9c4e1f2a7b3d8e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f",
+    "paths": [
+      "/etc/motd",
+      "/var/cache/apk"
+    ]
+  },
+  "result": {
+    "removed": 1,
+    "absent": 1
+  }
+}

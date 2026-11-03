@@ -1,0 +1,23 @@
+{
+  "method": "keys.set",
+  "params": {
+    "keys": [
+      {
+        "id": "1-2",
+        "name": "YubiKey OTP+FIDO+CCID",
+        "vendor": 4176,
+        "product": 1031,
+        "version": 1318,
+        "descriptor": "BtDxCQGhAQkgFQAm/wB1CJVAgQIJIRUAJv8AdQiVQJECwA=="
+      }
+    ]
+  },
+  "result": {
+    "keys": [
+      {
+        "id": "1-2",
+        "node": "hidraw0"
+      }
+    ]
+  }
+}

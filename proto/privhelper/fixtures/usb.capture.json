@@ -1,0 +1,5 @@
+{
+  "method": "usb.capture",
+  "params": {"registry_id": 4294971793, "vendor": 2385, "product": 5734, "serial": "E0D55EA574E8F3B0A90E0A29", "location": 34668544},
+  "result": {"name": "DataTraveler 3.0", "speed": "super", "asked": true}
+}

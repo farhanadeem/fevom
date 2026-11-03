@@ -38,6 +38,10 @@ type WorkEnder interface {
 	WorkEnded()
 }
 
+type RunStarter interface {
+	RunStarted()
+}
+
 type PauseSink interface {
 	Paused(paused bool)
 }
@@ -87,6 +91,7 @@ type Host interface {
 	PublishDocker(event api.DockerEvent)
 	PublishFiles(status api.FilesStatus)
 	WorkEnded()
+	RunStarted()
 	StopVM(ctx context.Context) error
 	StartVM() error
 	StartOnDemand() error
@@ -97,6 +102,7 @@ type Host interface {
 	WaitStatus(ctx context.Context, until func(api.Status) bool) (api.Status, error)
 	PublishMachine(change api.MachinesChanged)
 	PublishOperation(op api.Operation)
+	PublishUSB(change api.USBChanged)
 }
 
 type Caller interface {

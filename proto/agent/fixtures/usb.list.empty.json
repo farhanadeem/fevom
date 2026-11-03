@@ -1,0 +1,7 @@
+{
+  "method": "usb.list",
+  "params": {},
+  "result": {
+    "ports": []
+  }
+}

@@ -241,6 +241,27 @@
         "description": "Where the cluster's image archive is downloaded from at the first start. Empty uses k3s's release. Its SHA-256 is checked either way"
       },
       {
+        "key": "serial.forward",
+        "type": "bool",
+        "default": true,
+        "apply": "live",
+        "description": "Give Linux your Mac's serial ports, as /dev/cu.* and /dev/tty.* in containers and machines, while macOS keeps them. A port is opened on the Mac when Linux opens it"
+      },
+      {
+        "key": "keys.forward",
+        "type": "bool",
+        "default": true,
+        "apply": "live",
+        "description": "Give Linux your Mac's security keys (FIDO), as /dev/hidraw* in containers and machines, while macOS keeps them. A key is opened on the Mac when Linux opens it"
+      },
+      {
+        "key": "usb.remembered",
+        "type": "list",
+        "default": [],
+        "apply": "live",
+        "description": "USB devices given to Linux whenever they are plugged in while Fevom runs, as usb attach --remember adds them: VENDOR:PRODUCT:SERIAL, or VENDOR:PRODUCT@ID for a device with no serial number, with =MACHINE for one given to a machine"
+      },
+      {
         "key": "files.dax_window_mib",
         "type": "int",
         "default": 4096,

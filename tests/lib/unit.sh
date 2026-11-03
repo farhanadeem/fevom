@@ -27,7 +27,7 @@ unit_guest() {
 			[ "$status" -eq 0 ] || exit "$status"
 			"$root/guest/sysimage/build.sh"
 			tools=$("$root/guest/sysimage/build.sh" --tools)
-			for pkg in internal/reaper internal/thp internal/timerslack internal/binfmt internal/emulation internal/macexec internal/btrfs internal/session internal/copytar internal/streams internal/listen internal/webproxy internal/registry storage machines machines/net cmd/fev-guest cmd/fev-runc sftpserver nfsview debug/attach; do
+			for pkg in usb internal/cuse internal/serialfwd internal/sparsetar cmd/fev-migrate-reader internal/reaper internal/thp internal/timerslack internal/binfmt internal/emulation internal/macexec internal/btrfs internal/session internal/copytar internal/streams internal/listen internal/webproxy internal/registry storage machines machines/net cmd/fev-guest cmd/fev-runc sftpserver nfsview debug/attach; do
 				name=$(basename "$pkg")
 				(cd "$root/guest" &&
 					GOOS=linux GOARCH=arm64 CGO_ENABLED=0 "$go" test -c -o "out/$name.test" "./$pkg")

@@ -27,6 +27,12 @@ type operations struct {
 	byToken map[string]*operation
 }
 
+func (o *operations) busy() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.byID) > 0
+}
+
 type operation struct {
 	s       *Server
 	id      uint64

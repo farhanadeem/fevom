@@ -14,13 +14,14 @@ use fevvm::hvf::{self, Vm};
 use fevvm::irq::{IrqLine, Steering};
 use fevvm::layout::*;
 use fevvm::machine::{mpidr_for, Machine, Outcome};
-use fevvm::memory::GuestMemory;
+use fevvm::memory::{GuestMemory, HeldEvery};
 use fevvm::trace::{self, Mark, Trace};
 use fevvm::virtio::balloon::{Balloon, BalloonStats};
 use fevvm::virtio::blk::{Block, Disk, ImageWindow, MAX_QUEUES};
 use fevvm::virtio::console::{Console, ConsoleInput};
 use fevvm::virtio::fs::Fs;
 use fevvm::virtio::net::Net;
+use fevvm::virtio::pmem::{Pmem, PmemImage};
 use fevvm::virtio::rng::{host_entropy, Rng};
 use fevvm::virtio::vsock::Vsock;
 use fevvm::virtio::{MmioTransport, VirtioDevice};
@@ -37,6 +38,8 @@ const RESETS_ENV: &str = "FEV_VMM_RESETS";
 const STEER_ENV: &str = "FEV_VMM_IRQ_STEER";
 
 const WINDOW_ENV: &str = "FEV_VMM_WINDOW";
+
+const PMEM_ENV: &str = "FEV_VMM_PMEM";
 
 const IPA_BITS_ENV: &str = "FEV_VMM_IPA_BITS";
 
@@ -140,7 +143,8 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
         .into());
     }
 
-    let disks = cfg
+    let mut disk_cfgs = cfg.disks.clone();
+    let mut disks = cfg
         .disks
         .iter()
         .map(|d| {
@@ -155,21 +159,17 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
                 .map_err(|e| format!("--disk {}: {e}", d.path.display()))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let flush_disks = disks.clone();
 
-    let data_disk = cfg
-        .disks
-        .iter()
-        .zip(&disks)
-        .position(|(c, d)| !d.is_read_only() && !c.swap);
+    let has_data_disk = cfg.disks.iter().any(|c| !c.read_only && !c.swap);
     let no_window = cfg.no_window || std::env::var(WINDOW_ENV).is_ok_and(|v| v == "off");
-    let want_window = data_disk.is_some() && !no_window && cfg.flat.is_none();
+    let want_window = has_data_disk && !no_window && cfg.flat.is_none();
+    let want_pmem = cfg.pmem.is_some() && std::env::var(PMEM_ENV).map_or(true, |v| v != "off");
     let forced_bits = std::env::var(IPA_BITS_ENV)
         .ok()
         .and_then(|v| v.parse::<u32>().ok());
     let ipa_bits = match forced_bits {
         Some(bits) => bits,
-        None if want_window => Vm::max_ipa_bits()?.min(WINDOW_IPA_BITS),
+        None if want_window || want_pmem => Vm::max_ipa_bits()?.min(WINDOW_IPA_BITS),
         None => DEFAULT_IPA_BITS,
     };
     let vm = Vm::new(
@@ -179,6 +179,34 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
     )?;
     let mem = Arc::new(GuestMemory::new(RAM_BASE, mem_len)?);
     vm.map_memory(&mem)?;
+    let pmem = match &cfg.pmem {
+        None => None,
+        Some(p) => {
+            let disk = Disk::open(&p.path, true)
+                .map_err(|e| format!("--pmem {}: {e}", p.path.display()))?
+                .with_sync(cfg.disk_sync);
+            let at = p.disk_index.min(disks.len());
+            disks.insert(at, Arc::new(disk));
+            disk_cfgs.insert(at, p.as_disk());
+            let mapped = match want_pmem {
+                true => map_pmem(&vm, &p.path, ipa_bits),
+                false => Err(format!("{PMEM_ENV}=off")),
+            };
+            mapped
+                .map_err(|why| {
+                    vmm_log!(
+                        "system image {}: not mapped ({why}); a disk alone",
+                        p.path.display()
+                    )
+                })
+                .ok()
+        }
+    };
+    let flush_disks = disks.clone();
+    let data_disk = disk_cfgs
+        .iter()
+        .zip(&disks)
+        .position(|(c, d)| !d.is_read_only() && !c.swap);
     let window = match data_disk {
         None => {
             let mut none = DiskWindow::off("no writable disk");
@@ -289,6 +317,9 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
             }
             Err(error) => return Err(error),
         }
+    }
+    if let Some(dev) = pmem {
+        devices.push(Box::new(dev));
     }
     if devices.len() as u32 > VIRTIO_MAX_SLOTS {
         return Err(format!(
@@ -451,6 +482,7 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
                 Arc::new(VmTarget {
                     machine: machine.clone(),
                     mem: mem.clone(),
+                    held: HeldEvery::new(Duration::from_secs(30)),
                     balloon: balloon_stats.clone(),
                     resets,
                     cpus: cfg.cpus as u64,
@@ -553,6 +585,7 @@ fn run(cfg: &Config, start: Instant, trace: &Arc<Trace>, resets: u64) -> Result<
 struct VmTarget {
     machine: Arc<Machine>,
     mem: Arc<GuestMemory>,
+    held: HeldEvery,
     balloon: Arc<BalloonStats>,
     resets: u64,
     cpus: u64,
@@ -641,6 +674,24 @@ impl Drop for DiskWindow {
     }
 }
 
+fn map_pmem(vm: &Vm, path: &std::path::Path, ipa_bits: u32) -> Result<Pmem, String> {
+    let image = PmemImage::map(path).map_err(|e| format!("mmap: {e}"))?;
+    let Some(base) = pmem_place(ipa_bits, image.len()) else {
+        return Err(format!(
+            "no room for it in a guest address space of {ipa_bits} bits"
+        ));
+    };
+    unsafe { vm.map_read_exec(image.host(), base, image.len()) }.map_err(|e| e.to_string())?;
+    vmm_log!(
+        "system image {}: {} MiB mapped at {base:#x}",
+        path.display(),
+        image.file_len() >> 20
+    );
+    let dev = Pmem::new(base, image.len());
+    std::mem::forget(image);
+    Ok(dev)
+}
+
 fn refusal(why: pause::Refused) -> vmmctl::RpcError {
     match why {
         pause::Refused::Stopping => vmmctl::RpcError::stopping(),
@@ -704,7 +755,7 @@ impl control::Target for VmTarget {
 
     fn stats(&self) -> vmmctl::Stats {
         use std::sync::atomic::Ordering::Relaxed;
-        let usage = self.mem.host_usage();
+        let usage = self.held.usage(&self.mem);
         let mut devices = std::collections::BTreeMap::new();
         let mut exits: std::collections::BTreeMap<String, u64> = self
             .machine

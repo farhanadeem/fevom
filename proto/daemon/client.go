@@ -46,6 +46,7 @@ type Events struct {
 	Wake      func(PowerWake)
 	Machine   func(m Machine, removed bool)
 	Operation func(Operation)
+	USB       func(USBList)
 }
 
 type ClientOption func(*HelloParams)
@@ -212,6 +213,14 @@ func (c *Client) handle(ctx context.Context, _ *jsonrpc.Conn, method string, par
 		}
 		if sub := c.sub(n.Subscription); sub != nil && sub.Operation != nil {
 			sub.Operation(n.Operation)
+		}
+	case NotifyUSBChanged:
+		n, err := jsonrpc.Bind[USBChanged](params)
+		if err != nil {
+			return nil, err
+		}
+		if sub := c.sub(n.Subscription); sub != nil && sub.USB != nil {
+			sub.USB(n.USBList)
 		}
 	case NotifySessionExit:
 		exit, err := jsonrpc.Bind[SessionExit](params)

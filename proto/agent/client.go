@@ -29,6 +29,9 @@ type Client struct {
 	ops            map[uint64]func(OperationProgress)
 	machines       func(MachineState)
 	k8sState       func(K8sStatus)
+	usbChanged     func(USBList)
+	serialStreams  func(StreamRequest)
+	keyStreams     func(StreamRequest)
 	views          func(ViewStatus)
 	viewRemoved    func(ViewRemoved)
 	ports          func(MachinePorts)
@@ -146,6 +149,10 @@ func (c *Client) handle(ctx context.Context, _ *jsonrpc.Conn, method string, par
 			deliver = c.machineStreams
 		case req.Service == StreamTLSIssue:
 			deliver = c.tlsStreams
+		case req.Service == StreamSerial:
+			deliver = c.serialStreams
+		case req.Service == StreamKey:
+			deliver = c.keyStreams
 		}
 		c.mu.Unlock()
 		if deliver != nil {
@@ -186,6 +193,17 @@ func (c *Client) handle(ctx context.Context, _ *jsonrpc.Conn, method string, par
 		c.mu.Unlock()
 		if deliver != nil {
 			deliver(st)
+		}
+	case NotifyUSBChanged:
+		l, err := jsonrpc.Bind[USBList](params)
+		if err != nil {
+			return nil, err
+		}
+		c.mu.Lock()
+		deliver := c.usbChanged
+		c.mu.Unlock()
+		if deliver != nil {
+			deliver(l)
 		}
 	case NotifyMachineState:
 		st, err := jsonrpc.Bind[MachineState](params)
@@ -651,5 +669,14 @@ func (c *Client) VolumeExport(ctx context.Context, name string, progress func(Op
 }
 
 func (c *Client) VolumeImport(ctx context.Context, name string, progress func(OperationProgress)) (*Operation, error) {
-	return c.startOperation(ctx, MethodVolumeImport, VolumeNameParams{Name: name}, progress)
+	return c.startOperation(ctx, MethodVolumeImport, VolumeImportParams{Name: name}, progress)
+}
+
+func (c *Client) VolumeImportWith(ctx context.Context, p VolumeImportParams, progress func(OperationProgress)) (*Operation, error) {
+	return c.startOperation(ctx, MethodVolumeImport, p, progress)
+}
+
+func (c *Client) ContainerRemove(ctx context.Context, p ContainerRemoveParams) (*ContainerRemoved, error) {
+	var r ContainerRemoved
+	return &r, c.conn.Call(ctx, MethodEngineContainerRemove, p, &r)
 }

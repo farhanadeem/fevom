@@ -62,7 +62,6 @@ func main() {
 	sys.share = newFileShare(log)
 	sys.requests = &streams.Requests{Ask: sys.askHost, Logf: func(format string, args ...any) { log.Logf(logbuf.Debug, format, args...) }}
 	raiseFileLimit(log)
-	sys.rcu = &rcuHolds{path: rcuExpedited, logf: func(format string, args ...any) { log.Logf(logbuf.Warning, format, args...) }}
 	sys.engine = newEngine(sys)
 	sys.direct = newDirect(sys)
 	sys.engPorts = newEnginePorts(log)
@@ -75,6 +74,7 @@ func main() {
 	sys.emu = newEmulation(log, sys.cmdline)
 	sys.emu.reaper = sys.reaper
 	sys.machines = newMachines(sys)
+	sys.usb = newUSB(sys)
 	sys.view = newView(sys)
 	go sys.serveViewControl()
 	sys.debug = sys.newDebug()
@@ -140,9 +140,6 @@ func main() {
 		}
 	}
 	sys.setTrace(trace)
-	if sys.rcuBoot != nil {
-		sys.rcuBoot()
-	}
 	log.Logf(logbuf.Info, "init: ready at %.1f ms, %.1f ms after reaching main", trace.ReadyMS, trace.ReadyMS-start)
 
 	select {}

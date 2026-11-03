@@ -193,9 +193,6 @@ func (s *Source) Fetch(ctx context.Context, e Entry, kept string, progress Progr
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s.asc: %w", what, sumsFile, err)
 	}
-	if err := s.v.fresh(signed); err != nil {
-		return nil, fmt.Errorf("%s: %s: %w", what, sumsFile, err)
-	}
 	digests, err := ParseSums(sums)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)

@@ -144,6 +144,7 @@ type pendingReq struct {
 	cls     class
 	raw     bool
 	counted bool
+	data    bool
 }
 
 type flying struct {
@@ -176,7 +177,7 @@ func (t *tracked) fromClient(b []byte) {
 	t.req.feed(b, func(m message, h []byte) (bool, bool) {
 		kind, cls := classify(m.method, m.target)
 		raw := m.upgrade || hijacks(m.method, m.target)
-		reqs = append(reqs, pendingReq{method: m.method, kind: kind, cls: cls, raw: raw})
+		reqs = append(reqs, pendingReq{method: m.method, kind: kind, cls: cls, raw: raw, data: cls == work && movesData(m.method, kind)})
 		return !raw, raw
 	}, func() {})
 	if len(reqs) == 0 {
@@ -246,22 +247,26 @@ func (t *tracked) fromEngine(b []byte) {
 func (t *tracked) end(upgradedNow bool) {
 	p := t.p
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if len(t.pending) == 0 {
+		p.mu.Unlock()
 		return
 	}
 	first := t.pending[0]
 	t.pending = t.pending[1:]
-	if !first.counted || (upgradedNow && first.cls == upgraded) {
-		return
-	}
-	for i, f := range t.flight {
-		if f.kind == first.kind && f.cls == first.cls {
-			t.flight = append(t.flight[:i], t.flight[i+1:]...)
-			break
+	ended := p.workEnded
+	if first.counted && !(upgradedNow && first.cls == upgraded) {
+		for i, f := range t.flight {
+			if f.kind == first.kind && f.cls == first.cls {
+				t.flight = append(t.flight[:i], t.flight[i+1:]...)
+				break
+			}
 		}
+		p.flightLocked()
 	}
-	p.flightLocked()
+	p.mu.Unlock()
+	if first.data && ended != nil {
+		ended()
+	}
 }
 
 type trackedConn struct {

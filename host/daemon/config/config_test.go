@@ -45,7 +45,8 @@ func TestTheRegistryDescribesItsKeys(t *testing.T) {
 		api.KeyNetworkSubnet, api.KeyNetworkSubnet6, api.KeyNetworkDirectAccess, api.KeyNetworkHTTPS, api.KeyNetworkProxy, api.KeyNetworkProxyExclude, api.KeyNetworkProxyTransparent, api.KeyAdminEnabled, api.KeyFilesViewHidden,
 		api.KeyEmulationX86, api.KeyEmulationEngine, api.KeyDockerEnabled, api.KeyDockerNodeName,
 		api.KeyDebugCacheURL, api.KeyDebugIndexURL,
-		api.KeyKubernetesEnabled, api.KeyKubernetesExposeLAN, api.KeyKubernetesKubelet, api.KeyKubernetesMetricsServer, api.KeyKubernetesImagesURL}) {
+		api.KeyKubernetesEnabled, api.KeyKubernetesExposeLAN, api.KeyKubernetesKubelet, api.KeyKubernetesMetricsServer, api.KeyKubernetesImagesURL,
+		api.KeySerialForward, api.KeyKeysForward, api.KeyUSBRemembered}) {
 		t.Errorf("keys: %v", names)
 	}
 	cpu, mem := keys[0], keys[1]

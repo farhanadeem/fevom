@@ -7,18 +7,21 @@ import SwiftUI
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     let model: AppModel
     let onboarding: Onboarding
+    let copyDockerData: () -> Void
     private(set) var window: NSWindow?
     private var viewing = false
 
-    init(model: AppModel, onboarding: Onboarding) {
+    init(model: AppModel, onboarding: Onboarding, copyDockerData: @escaping () -> Void = {}) {
         self.model = model
         self.onboarding = onboarding
+        self.copyDockerData = copyDockerData
     }
 
     func present() {
         if onboarding.step == .done { onboarding.step = .welcome }
         if window == nil {
-            let root = OnboardingView(close: { [weak self] in self?.window?.close() }).environment(model).environment(onboarding)
+            let root = OnboardingView(close: { [weak self] in self?.window?.close() }, copyDockerData: { [weak self] in self?.copyDockerData() })
+                .environment(model).environment(onboarding).environment(model.migration)
             let w = NSWindow(contentViewController: NSHostingController(rootView: root))
             w.title = "Set Up Fevom"
             w.styleMask = [.titled, .closable]
@@ -50,6 +53,7 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(Onboarding.self) private var onboarding
     let close: () -> Void
+    var copyDockerData: () -> Void = {}
 
     var body: some View {
         @Bindable var ob = onboarding
@@ -154,6 +158,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Setup is done").font(.title3.weight(.medium))
             Text("Open a new terminal to use docker and fev.").foregroundStyle(.secondary)
+            MigrationOffer(open: copyDockerData)
         }
     }
 

@@ -1,0 +1,15 @@
+{
+  "method": "usb.attach",
+  "params": {
+    "id": "1-2",
+    "speed": "high",
+    "vendor": 1234,
+    "product": 61440,
+    "name": "fev serial gadget",
+    "devid": 65538
+  },
+  "result": {
+    "id": 41,
+    "token": "6f1c0e2a9b3d4c5e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e"
+  }
+}

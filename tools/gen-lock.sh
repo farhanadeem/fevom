@@ -48,11 +48,13 @@ gen() {
 # deps       FILE  SHA256                       a language lock file, which pins each module or crate by checksum itself
 #                                             (Swift's Package.resolved pins each package by its git revision)
 # key        FILE  FINGERPRINT  SHA256  SOURCE  a signing key built into fev, which checks what it downloads
-# from FILE: source | linked | tool | image | fex | submodule | notice | channel | input | archive | fetch | inside
+# from FILE: source | linked | tool | image | fex | submodule | notice | channel | input | archive | fetch | inside | firmware
 #                                             a line of that lock file, unchanged
 #                                             (channel/input are debug-index.lock's pinned Nix data;
 #                                             archive/fetch/inside are guest/k8s/k3s.lock's: the airgap
-#                                             archive and k3s the guest fetches, the programs inside k3s)
+#                                             archive and k3s the guest fetches, the programs inside k3s;
+#                                             firmware is guest/usb/firmware.lock's: linux-firmware's files
+#                                             fev-init fetches for a USB device's driver)
 HEAD
 	echo
 	echo "toolchain rust $(sed -n 's/^rust //p' tools/toolchains)"
@@ -83,7 +85,7 @@ HEAD
 	for f in $locks; do
 		echo
 		echo "# from $f"
-		grep -E '^(source|linked|tool|image|fex|submodule|notice|channel|input|archive|fetch|inside)[[:space:]]' "$f" || {
+		grep -E '^(source|linked|tool|image|fex|submodule|notice|channel|input|archive|fetch|inside|firmware)[[:space:]]' "$f" || {
 			echo "gen-lock: $f has no source, linked, tool, image, fex, submodule or notice line: teach this script its form, or give it those" >&2
 			return 1
 		}

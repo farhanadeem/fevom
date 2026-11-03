@@ -1,0 +1,7 @@
+{
+  "method": "usb.detach",
+  "params": {
+    "id": "16"
+  },
+  "result": {}
+}

@@ -81,6 +81,8 @@ func TestTheFakeAgentAnswersEveryFixtureWithASchemaResult(t *testing.T) {
 			case api.MethodExecStart:
 				a.setEngine(func(e *api.EngineStatus) { e.State = api.EngineReady })
 				seedMachines(t, c, a, fx)
+			case api.MethodUSBAttach:
+				seedMachines(t, c, a, fx)
 			case api.MethodMachineInfo, api.MethodMachineStart, api.MethodMachineStop, api.MethodMachineRestart,
 				api.MethodMachineDelete, api.MethodMachineClone, api.MethodMachineRename, api.MethodMachineExport,
 				api.MethodMachineCreate, api.MethodMachineImport:
@@ -89,6 +91,10 @@ func TestTheFakeAgentAnswersEveryFixtureWithASchemaResult(t *testing.T) {
 				e := fakeguest.NewEngine()
 				if fx.Method != api.MethodVolumeImport {
 					e.MakeVolume(fakeguest.VolumeData{Name: "pgdata", Labels: map[string]string{"com.docker.compose.project": "shop"}, Files: map[string]string{"PG_VERSION": "17\n"}})
+				}
+				var p api.VolumeImportParams
+				if json.Unmarshal(fx.Params, &p) == nil && p.Into {
+					e.MakeVolume(fakeguest.VolumeData{Name: p.Name})
 				}
 				a.Volumes = e
 			case api.MethodK8sImagePull:
@@ -342,7 +348,7 @@ func seedMachines(t *testing.T, c *jsonrpc.Conn, a *Agent, fx api.Fixture) {
 	case api.MethodMachineCreate, api.MethodMachineImport:
 		a.RemoveMachine(p.Name)
 		return
-	case api.MethodExecStart:
+	case api.MethodExecStart, api.MethodUSBAttach:
 		if p.Machine == "" {
 			return
 		}
@@ -353,7 +359,7 @@ func seedMachines(t *testing.T, c *jsonrpc.Conn, a *Agent, fx api.Fixture) {
 	if p.NewName != "" {
 		a.RemoveMachine(p.NewName)
 	}
-	if fx.Method == api.MethodExecStart || fx.Method == api.MethodMachineStop {
+	if fx.Method == api.MethodExecStart || fx.Method == api.MethodMachineStop || fx.Method == api.MethodUSBAttach {
 		if err := c.Call(bg, api.MethodMachineStart, api.MachineStartParams{Name: p.Name, Config: standinConfig}, nil); err != nil {
 			t.Fatal(err)
 		}

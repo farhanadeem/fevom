@@ -42,6 +42,19 @@ func (e *Engine) MakeVolume(v VolumeData) error {
 	return nil
 }
 
+func (e *Engine) FillVolume(v VolumeData) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.hasVolumeLocked(v.Name) {
+		return fmt.Errorf("no such volume: %s", v.Name)
+	}
+	if d := e.volumeData[v.Name]; d != nil {
+		v.Labels = d.Labels
+	}
+	e.putVolumeLocked(v)
+	return nil
+}
+
 func (e *Engine) hasVolumeLocked(name string) bool {
 	if e.extraVolumes[name] {
 		return true

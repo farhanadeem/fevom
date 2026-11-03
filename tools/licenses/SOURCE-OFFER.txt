@@ -42,6 +42,6 @@ This covers:
     release builds use libseccomp 2.6.1).
 
 Most of this source is public at the addresses inputs.lock names, and
-fev's own source tree, which comes with every build given away, has the
+fev's own source tree, published at the tag of this version, has the
 scripts that fetch and build it. Ask for a copy at farhannadiim@gmail.com,
 or ask the person who gave you fev on Farhan Nadeem's behalf.

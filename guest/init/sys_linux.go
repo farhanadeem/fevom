@@ -36,6 +36,7 @@ import (
 	machnet "fev/guest/machines/net"
 	"fev/guest/nfsview"
 	"fev/guest/storage"
+	"fev/guest/usb"
 	"fev/proto/fsevents"
 	"fev/proto/netplan"
 	"fev/proto/version"
@@ -60,9 +61,6 @@ type system struct {
 	ready chan struct{}
 	down  atomic.Bool
 
-	rcu     *rcuHolds
-	rcuBoot func()
-
 	reaper                *reaper.Reaper
 	vol                   *storage.Volume
 	volErr                error
@@ -78,6 +76,7 @@ type system struct {
 	debug    *session.Debug
 	debugSrv *debugServer
 	machines *machines.Runtime
+	usb      *usb.Manager
 	view     *nfsview.View
 	viewFeed atomic.Pointer[viewFeed]
 	net      *machnet.Network
@@ -156,7 +155,9 @@ func (s *system) mountPseudo() error {
 		s.log.Logf(logbuf.Warning, "init: workloads' 16 KiB folios stay off: %v", err)
 	}
 	s.capDirtyData()
-	s.rcuBoot = s.rcu.hold()
+	if rcuFast(s.cmdline) {
+		fastGracePeriods(s.log)
+	}
 	return unix.Sethostname([]byte("fev"))
 }
 
@@ -165,38 +166,20 @@ var idleSysctls = []struct{ key, value string }{
 	{"vm/stat_interval", "30"},
 }
 
-type rcuHolds struct {
-	mu   sync.Mutex
-	n    int
-	logf func(format string, args ...any)
-	path string
+var rcuSettings = []kernelSetting{
+	{"/sys/kernel/rcu_expedited", "1"},
+	{"/sys/module/rcutree/parameters/jiffies_till_first_fqs", "0"},
 }
 
-const rcuExpedited = "/sys/kernel/rcu_expedited"
+type kernelSetting struct{ path, value string }
 
-func (r *rcuHolds) hold() (release func()) {
-	r.mu.Lock()
-	r.n++
-	if r.n == 1 {
-		r.write("1")
-	}
-	r.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			r.mu.Lock()
-			r.n--
-			if r.n == 0 {
-				r.write("0")
-			}
-			r.mu.Unlock()
-		})
-	}
-}
+func fastGracePeriods(log *logbuf.Buffer) { applySettings(log, rcuSettings) }
 
-func (r *rcuHolds) write(value string) {
-	if err := os.WriteFile(r.path, []byte(value), 0); err != nil {
-		r.logf("init: cannot set rcu_expedited=%s: %v", value, err)
+func applySettings(log *logbuf.Buffer, settings []kernelSetting) {
+	for _, v := range settings {
+		if err := os.WriteFile(v.path, []byte(v.value), 0); err != nil {
+			log.Logf(logbuf.Warning, "init: cannot set %s: %v", v.path, err)
+		}
 	}
 }
 
@@ -242,22 +225,35 @@ const (
 	systemMount     = "/system"
 )
 
+var systemDevices = []string{"/dev/pmem0", "/dev/vdb"}
+
 func (s *system) mountSystemImage() error {
 	device := netcfg.Arg(s.cmdline, systemDiskParam)
-	named := device != ""
-	if !named {
-		device = "/dev/vdb"
-		if p, err := storage.ProbePath(device); err != nil || p.What != "erofs" {
+	if device == "" {
+		for _, d := range systemDevices {
+			if p, err := storage.ProbePath(d); err == nil && p.What == "erofs" {
+				device = d
+				break
+			}
+		}
+		if device == "" {
 			return nil
 		}
 	}
-	if err := mount(device, systemMount, "erofs", unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, ""); err != nil {
+	if err := mount(device, systemMount, "erofs", unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, systemMountData(device)); err != nil {
 		return fmt.Errorf("system image %s: %w", device, errors.Unwrap(err))
 	}
 	s.mu.Lock()
 	s.mounts = append(s.mounts, api.Mount{Source: device, Target: systemMount, FSType: "erofs"})
 	s.mu.Unlock()
 	return nil
+}
+
+func systemMountData(device string) string {
+	if strings.HasPrefix(device, "/dev/pmem") {
+		return "dax=always"
+	}
+	return ""
 }
 
 func (s *system) mountDataDisk() error {
@@ -734,7 +730,7 @@ func (s *system) shutdown(reboot bool, deadline time.Duration, progress func(api
 		unix.Reboot(cmd)
 	})
 	defer hard.Stop()
-	s.rcu.hold()
+	fastGracePeriods(s.log)
 
 	progress(api.ShutdownProgress{Phase: api.ShutdownBegin})
 	var problem string

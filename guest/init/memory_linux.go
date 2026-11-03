@@ -16,15 +16,29 @@ const initCgroup = cgroupRoot + "/fev.init"
 
 const engineSupervisorLeaf = "init.scope"
 
-func memoryTree() reclaim.Tree {
-	if reclaim.Exists(engineCgroup) {
-		return engineTree
+func memoryTree(busy bool) reclaim.Tree {
+	t := engineTree
+	if !reclaim.Exists(engineCgroup) {
+		t = reclaim.Tree{System: engineTree.System, Machines: engineTree.Machines, Others: engineTree.Others}
 	}
-	return reclaim.Tree{System: engineTree.System, Machines: engineTree.Machines, Others: engineTree.Others}
+	if busy {
+		t.Others = othersBut(t.Others, initCgroup)
+	}
+	return t
 }
 
-func (s *system) IdleCache() (idle, own, live uint64, err error) {
-	survey, err := memoryTree().Look()
+func othersBut(others []string, dir string) []string {
+	var out []string
+	for _, o := range others {
+		if o != dir {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func (s *system) IdleCache(busy bool) (idle, own, live uint64, err error) {
+	survey, err := memoryTree(busy).Look()
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -35,8 +49,8 @@ func (s *system) MemoryPressure() (float64, error) {
 	return reclaim.Pressure("/proc/pressure/memory")
 }
 
-func (s *system) ReclaimIdle(n uint64) error {
-	survey, err := memoryTree().Look()
+func (s *system) ReclaimIdle(n uint64, busy bool) error {
+	survey, err := memoryTree(busy).Look()
 	if err != nil {
 		return err
 	}
@@ -48,10 +62,7 @@ func (s *system) CompactMemory() error {
 }
 
 func (s *system) RunningCache() ([]agent.RunningCache, error) {
-	if !reclaim.Exists(engineCgroup) {
-		return nil, agent.ErrNotImplemented
-	}
-	survey, err := engineTree.Look()
+	survey, err := memoryTree(false).Look()
 	if err != nil {
 		return nil, err
 	}

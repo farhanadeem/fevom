@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
+LC_ALL=C
+export LC_ALL
+umask 022
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
 cargo=${CARGO:-$HOME/.cargo/bin/cargo}
 go=${GO:-go}
@@ -28,7 +31,7 @@ want_xcode=$(sed -n 's/^xcode //p' tools/toolchains)
 have_rust=$("$(dirname "$cargo")/rustc" --version | cut -d' ' -f2)
 have_go=$("$go" env GOVERSION | sed 's/^go//')
 have_swift=$(. app/dev-env.sh && swift --version 2>/dev/null | sed -n 's/.*Apple Swift version \([0-9.]*\).*/\1/p' | head -1)
-have_xcode=$(. app/dev-env.sh && xcodebuild -version 2>/dev/null | sed -n 's/^Xcode //p' | head -1)
+have_xcode=$(. app/dev-env.sh && xcodebuild -version 2>/dev/null | awk '/^Xcode / { v = $2 } /^Build version / { b = $3 } END { if (v != "") print v, b }')
 [ "$have_rust" = "$want_rust" ] || die "rustc is $have_rust; tools/toolchains pins $want_rust"
 [ "$have_go" = "$want_go" ] || die "go is $have_go; tools/toolchains pins $want_go"
 [ "$have_swift" = "$want_swift" ] || die "swift is ${have_swift:-missing} (Xcode's, app/dev-env.sh); tools/toolchains pins $want_swift"
@@ -63,9 +66,7 @@ if [ -z "$check" ]; then
 	say "guest: x86 translator"
 	guest/emu/build.sh
 	say "vmm"
-	(cd vmm && RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$root=/fev" \
-		"$cargo" build --release --quiet -p fevvm)
-	tools/sign-dev.sh vmm/target/release/fevvm 2>/dev/null
+	CARGO=$cargo tools/build-vmm.sh
 	say "guest: init image"
 	guest/build.sh
 	say "guest: system image"
@@ -139,6 +140,12 @@ if [ -f kernel/out/Image ] && [ -f guest/out/system.img ]; then
 	fi
 fi
 say "signed:"
+if sig=$(tools/sign-dev.sh --check-vmm vmm/target/release/fevvm); then
+	say "  $sig"
+else
+	say "  $sig"
+	fail=1
+fi
 if [ -f host/out/fevd ]; then
 	sig=$(tools/sign-dev.sh --check-fevd host/out/fevd) || fail=1
 	say "  $sig"
@@ -158,5 +165,5 @@ else
 	say "  missing: app/out/Fevom.app"
 	fail=1
 fi
-[ "$fail" -eq 0 ] || die "the build is not of one identifier, or fevd is not signed as asked, or the bundle is not this build's; run tools/build.sh with the tree left alone"
+[ "$fail" -eq 0 ] || die "the build is not of one identifier, or fevvm or fevd is not signed as asked, or the bundle is not this build's; run tools/build.sh with the tree left alone"
 say "ok"

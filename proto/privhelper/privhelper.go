@@ -10,7 +10,7 @@ import (
 	"fev/proto/netplan"
 )
 
-const ProtocolVersion = 1
+const ProtocolVersion = 2
 
 const SecurityLevel = 1
 

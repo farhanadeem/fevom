@@ -18,7 +18,7 @@ func argvs(p setupPlan) string {
 func TestTheDefaultUserIsMadeWithTheDistributionsTools(t *testing.T) {
 	u := api.MachineUser{Name: "ada", UID: 501}
 	ubuntuPasswd := "root:x:0:0:root:/root:/bin/bash\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nubuntu:x:1000:1000::/home/ubuntu:/bin/bash\n"
-	ubuntuGroup := "root:x:0:\nadm:x:4:syslog\nsudo:x:27:ubuntu\nvideo:x:44:\nstaff:x:50:\nubuntu:x:1000:\n"
+	ubuntuGroup := "root:x:0:\nadm:x:4:syslog\ndialout:x:20:\nsudo:x:27:ubuntu\naudio:x:29:\nvideo:x:44:\nplugdev:x:46:\nstaff:x:50:\ninput:x:994:\nubuntu:x:1000:\n"
 	sudoers := map[string]string{"90-incus": "# User rules for ubuntu\nubuntu ALL=(ALL) NOPASSWD:ALL\n", "README": "# a comment\n# only\n"}
 	has := func(p string) bool {
 		return p == "/usr/sbin/useradd" || p == "/bin/bash" || p == "/usr/lib/systemd/systemd"
@@ -27,7 +27,7 @@ func TestTheDefaultUserIsMadeWithTheDistributionsTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "userdel -r ubuntu\ngroupadd -g 501 ada\nuseradd -m -d /home/ada -u 501 -g ada -s /bin/bash -p ! -G adm,staff,sudo,video ada"
+	want := "userdel -r ubuntu\ngroupadd -g 501 ada\nuseradd -m -d /home/ada -u 501 -g ada -s /bin/bash -p ! -G adm,audio,dialout,input,plugdev,staff,sudo,video ada"
 	if got := argvs(p); got != want {
 		t.Errorf("ubuntu:\n%s\nwant:\n%s", got, want)
 	}
@@ -39,12 +39,12 @@ func TestTheDefaultUserIsMadeWithTheDistributionsTools(t *testing.T) {
 		t.Errorf("written %+v", p.write)
 	}
 
-	alpineGroup := "root:x:0:root\nadm:x:4:root,daemon\nwheel:x:10:root\nvideo:x:27:root\n"
+	alpineGroup := "root:x:0:root\nadm:x:4:root,daemon\nuucp:x:14:uucp\ndialout:x:20:root\nwheel:x:10:root\nvideo:x:27:root\n"
 	p, err = planSetup(u, "root:x:0:0:root:/root:/bin/sh\n", alpineGroup, nil, func(p string) bool { return p == "/usr/sbin/adduser" })
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = "addgroup -g 501 ada\nadduser -D -u 501 -G ada -s /bin/sh -h /home/ada ada\naddgroup ada adm\naddgroup ada video\naddgroup ada wheel"
+	want = "addgroup -g 501 ada\nadduser -D -u 501 -G ada -s /bin/sh -h /home/ada ada\naddgroup ada adm\naddgroup ada dialout\naddgroup ada uucp\naddgroup ada video\naddgroup ada wheel"
 	if got := argvs(p); got != want {
 		t.Errorf("alpine:\n%s\nwant:\n%s", got, want)
 	}
@@ -54,7 +54,7 @@ func TestTheDefaultUserIsMadeWithTheDistributionsTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = "userdel -r ubuntu\nuserdel -r other\ngroupadd -g 501 ubuntu\nuseradd -m -d /home/ubuntu -u 501 -g ubuntu -s /bin/bash -p $6$salt$hash -G adm,staff,sudo,video ubuntu"
+	want = "userdel -r ubuntu\nuserdel -r other\ngroupadd -g 501 ubuntu\nuseradd -m -d /home/ubuntu -u 501 -g ubuntu -s /bin/bash -p $6$salt$hash -G adm,audio,dialout,input,plugdev,staff,sudo,video ubuntu"
 	if got := argvs(p); got != want {
 		t.Errorf("replaced:\n%s\nwant:\n%s", got, want)
 	}

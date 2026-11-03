@@ -47,6 +47,7 @@ type Agent struct {
 	emu     emulationState
 	debug   debugState
 	k8s     k8sState
+	usb     *usbState
 
 	mu                 sync.Mutex
 	ready              chan struct{}
@@ -905,6 +906,15 @@ func (a *Agent) handle(ctx context.Context, c *jsonrpc.Conn, method string, para
 
 	case api.MethodVolumeClone, api.MethodVolumeExport, api.MethodVolumeImport:
 		return a.volumeCall(ctx, c, method, params)
+	case api.MethodEngineContainerRemove:
+		p, err := jsonrpc.Bind[api.ContainerRemoveParams](params)
+		if err != nil {
+			return nil, err
+		}
+		return api.ContainerRemoved{Removed: len(p.Paths)}, nil
+
+	case api.MethodUSBAttach, api.MethodUSBDetach, api.MethodUSBList, api.MethodSerialSet, api.MethodKeysSet:
+		return a.usbCall(ctx, c, method, params)
 
 	case api.MethodStorageInfo, api.MethodStorageBudget, api.MethodStorageTrim, api.MethodStorageSync:
 		if a.NoData != "" {
@@ -1152,6 +1162,12 @@ func (a *Agent) firstShare() {
 }
 
 func (a *Agent) HostStream(service string, payload []byte, framed bool) ([]byte, error) {
+	if port, ok := strings.CutPrefix(service, "serial:"); ok {
+		return a.SerialEcho(port, payload)
+	}
+	if id, ok := strings.CutPrefix(service, "key:"); ok {
+		return a.KeyInit(id, payload)
+	}
 	var raw [relay.TokenLen / 2]byte
 	rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
@@ -1205,7 +1221,7 @@ func (a *Agent) HostStream(service string, payload []byte, framed bool) ([]byte,
 }
 
 func (a *Agent) AttachStream(token string, conn net.Conn) bool {
-	if a.attachOpStream(token, conn) {
+	if a.attachOpStream(token, conn) || a.attachUSBStream(token, conn) {
 		return true
 	}
 	a.mu.Lock()
