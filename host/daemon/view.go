@@ -65,6 +65,8 @@ const (
 	viewMountAgain   = time.Second
 )
 
+var viewCloseBound = 2 * viewUnmountBound
+
 func (v *View) Name() string    { return "view" }
 func (v *View) Marks() []string { return nil }
 
@@ -623,13 +625,24 @@ func (v *View) Close() {
 	if v.Dir == "" {
 		return
 	}
-	v.op.Lock()
-	v.unmount(true)
-	v.op.Unlock()
+	done := make(chan struct{})
+	go func() {
+		v.op.Lock()
+		v.unmount(true)
+		v.op.Unlock()
+		close(done)
+	}()
+	ended := true
+	select {
+	case <-done:
+	case <-time.After(viewCloseBound):
+		ended = false
+		v.log.Warn("view: an unmount has not ended; the daemon ends without it, and the guard forces the view off after", "path", v.Dir, "bound", viewCloseBound)
+	}
 	if v.srv != nil {
 		v.srv.Close()
 	}
-	if v.stopGuard != nil {
+	if ended && v.stopGuard != nil {
 		v.stopGuard()
 	}
 }

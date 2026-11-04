@@ -113,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if quitting { return .terminateCancel }
         quitting = true
         Task { [model] in
-            await model.stopService()
+            _ = await QuitStop.race(seconds: QuitStop.quitBound) { await model.stopService() }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

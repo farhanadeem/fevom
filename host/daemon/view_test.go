@@ -430,3 +430,24 @@ func TestAnObjectsEndNamesItsPlaceInTheView(t *testing.T) {
 		}
 	}
 }
+
+func TestAStuckUnmountDoesNotHoldTheDaemonsEnd(t *testing.T) {
+	old := viewCloseBound
+	viewCloseBound = 300 * time.Millisecond
+	t.Cleanup(func() { viewCloseBound = old })
+	vf := newViewFixture(t, nil)
+	vf.boot()
+	vf.view.op.Lock()
+	t.Cleanup(vf.view.op.Unlock)
+	ended := make(chan struct{})
+	go func() {
+		vf.d.Shutdown(false)
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the daemon's end waited on the view's unmount")
+	}
+	vf.saw("view: an unmount has not ended")
+}

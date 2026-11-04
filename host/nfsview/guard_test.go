@@ -9,6 +9,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == GuardArg {
 		os.Exit(GuardMain(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == UnmountArg {
+		os.Exit(UnmountMain(os.Args[2:]))
+	}
 	os.Exit(m.Run())
 }
 

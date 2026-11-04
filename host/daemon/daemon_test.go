@@ -328,3 +328,38 @@ func remove(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+type stuckClose struct {
+	stub
+	release chan struct{}
+}
+
+func (m *stuckClose) Close() { <-m.release }
+
+func TestAModuleThatNeverClosesDoesNotHoldTheDaemonsEnd(t *testing.T) {
+	old := finishBound
+	finishBound = 300 * time.Millisecond
+	t.Cleanup(func() { finishBound = old })
+	m := &stuckClose{release: make(chan struct{})}
+	t.Cleanup(func() { close(m.release) })
+	f := newFixture(t)
+	f.opts.Modules = []Module{m}
+	f.start()
+	ended := make(chan struct{})
+	go func() {
+		f.d.Shutdown(false)
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the daemon's end waited on a module's Close")
+	}
+	log, _ := os.ReadFile(filepath.Join(f.layout.LogDir(), "fevd.log"))
+	if !strings.Contains(string(log), "a module has not closed") || !strings.Contains(string(log), "module=stub") {
+		t.Errorf("the end does not say which module it left:\n%s", log)
+	}
+	if stacks, err := os.ReadFile(filepath.Join(f.layout.LogDir(), "fevd-end-stacks.txt")); err != nil || !strings.Contains(string(stacks), "stuckClose") {
+		t.Errorf("no goroutine stacks naming the stuck Close: %v", err)
+	}
+}

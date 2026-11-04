@@ -65,6 +65,7 @@ func viewOf(dir string, fakeVM, ownHome bool) *daemon.View {
 	v := &daemon.View{Dir: abs}
 	if self, err := os.Executable(); err == nil {
 		v.Guard = func(dir, source string) (func(), error) { return nfsview.StartGuard([]string{self}, dir, source) }
+		nfsview.UnmountProgram = []string{self}
 	}
 	return v
 }
@@ -308,6 +309,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == nfsview.GuardArg {
 		os.Exit(nfsview.GuardMain(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == nfsview.UnmountArg {
+		os.Exit(nfsview.UnmountMain(os.Args[2:]))
 	}
 
 	homeFlag := flag.String("home", "", "directory for sockets, configuration, logs and the data image")

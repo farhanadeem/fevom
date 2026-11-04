@@ -107,7 +107,7 @@ func ForceUnmount(dir string) error {
 	return leftUnder(dir)
 }
 
-var unmount = unix.Unmount
+var unmount = unmountCall
 
 func mirrors(dir string) ([][]string, error) {
 	parent, err := filepath.EvalSymlinks(filepath.Dir(filepath.Clean(dir)))

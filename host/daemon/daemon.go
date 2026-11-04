@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -391,6 +393,8 @@ func (d *Daemon) beginIfStopStands(began uint64, asked bool) shutdownStep {
 	return shutdownBegun
 }
 
+var finishBound = 30 * time.Second
+
 func (d *Daemon) finish(force, asked bool) {
 	d.log.Info("fevd is shutting down", "force", force)
 	d.listener.Close()
@@ -399,10 +403,28 @@ func (d *Daemon) finish(force, asked bool) {
 		d.power.Close()
 	}
 	d.sup.Shutdown(force, asked)
-	d.caffeine.releaseAll()
-	d.events.stop()
-	for i := len(d.opts.Modules) - 1; i >= 0; i-- {
-		d.opts.Modules[i].Close()
+	var closing atomic.Value
+	closing.Store("")
+	closed := make(chan struct{})
+	go func() {
+		d.caffeine.releaseAll()
+		d.events.stop()
+		for i := len(d.opts.Modules) - 1; i >= 0; i-- {
+			closing.Store(d.opts.Modules[i].Name())
+			d.opts.Modules[i].Close()
+		}
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(finishBound):
+		stacks := filepath.Join(d.layout.LogDir(), "fevd-end-stacks.txt")
+		buf := make([]byte, 1<<20)
+		buf = buf[:runtime.Stack(buf, true)]
+		if err := os.WriteFile(stacks, buf, 0o600); err != nil {
+			stacks = err.Error()
+		}
+		d.log.Warn("fevd's end: a module has not closed; the daemon ends without it", "module", closing.Load(), "bound", finishBound, "stacks", stacks)
 	}
 	os.Remove(d.layout.InfoFile())
 	d.log.Info("fevd has stopped")
