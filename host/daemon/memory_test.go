@@ -166,6 +166,55 @@ func TestAReclaimOwedWhenTheVMIsPausedWaitsForTheWake(t *testing.T) {
 	w.one(woke, "after a wake owed one")
 }
 
+func TestASecondReclaimFollowsOnceTheEnginesHeapsHaveComeBack(t *testing.T) {
+	old := SettleDelay
+	SettleDelay = 400 * time.Millisecond
+	t.Cleanup(func() { SettleDelay = old })
+	w := newMemWorld(t)
+	settled := func(since time.Time, why string) {
+		t.Helper()
+		select {
+		case at := <-w.reclaims:
+			if d := at.Sub(since); d < SettleDelay*3/5 {
+				t.Errorf("the second reclaim %s came %v after the first, before the delay of %v", why, d, SettleDelay)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no second reclaim %s", why)
+		}
+	}
+	none := func(why string) {
+		t.Helper()
+		select {
+		case <-w.reclaims:
+			t.Fatalf("a reclaim %s", why)
+		case <-time.After(3 * SettleDelay):
+		}
+	}
+	w.boot()
+	w.q.WorkEnded()
+	w.one(time.Now(), "after work ended")
+	settled(time.Now(), "after the first")
+	none("a third time")
+	w.q.WorkEnded()
+	w.one(time.Now(), "after work ended")
+	time.Sleep(SettleDelay / 2)
+	w.q.WorkEnded()
+	w.one(time.Now(), "after more work ended")
+	settled(time.Now(), "after the last first")
+	none("a third time after more work")
+	w.q.WorkEnded()
+	w.one(time.Now(), "before the pause")
+	w.to(api.StatePaused, "", api.EngineReady)
+	none("while paused")
+	woke := time.Now()
+	w.boot()
+	settled(woke, "after the wake")
+	w.q.WorkEnded()
+	w.one(time.Now(), "before the stop")
+	w.to(api.StateStopping, "", api.EngineStopping)
+	none("after the VM began to stop")
+}
+
 func TestTheSweepRunsWhileContainersOrMachinesRun(t *testing.T) {
 	oldEvery, oldMax := SweepEvery, SweepMaxEvery
 	SweepEvery, SweepMaxEvery = 100*time.Millisecond, 400*time.Millisecond

@@ -492,7 +492,7 @@ func main() {
 			fail("memory needs: reclaim [-floor MIB] [-no-compact]")
 		}
 		fs := flag.NewFlagSet("memory reclaim", flag.ExitOnError)
-		floor := fs.Int("floor", 0, "file cache to leave, in MiB (default: the agent's, 128)")
+		floor := fs.Int("floor", 0, "file cache to leave, in MiB (default: the agent's, 16)")
 		noCompact := fs.Bool("no-compact", false, "leave out the compaction that follows")
 		fs.Parse(args[1:])
 		check(client.MemoryReclaim(ctx, agent.ReclaimParams{FloorMiB: *floor, NoCompact: *noCompact}))

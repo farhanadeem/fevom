@@ -14,6 +14,8 @@ import (
 
 var ReclaimDelay = 2 * time.Second
 
+var SettleDelay = 5 * time.Minute
+
 var (
 	SweepEvery    = 30 * time.Second
 	SweepMaxEvery = 5 * time.Minute
@@ -36,6 +38,10 @@ type Memory struct {
 	arming uint64
 	paused bool
 	owed   bool
+
+	settle       *time.Timer
+	settleArming uint64
+	settleOwed   bool
 
 	sweep       *time.Timer
 	sweepArming uint64
@@ -108,7 +114,50 @@ func (q *Memory) down() {
 		q.timer = nil
 	}
 	q.stopSweep()
+	q.stopSettle()
 	q.vm, q.owed, q.paused = nil, false, false
+}
+
+func (q *Memory) armSettle() {
+	q.stopSettle()
+	if q.paused {
+		q.settleOwed = true
+		return
+	}
+	vm := q.vm
+	q.settleArming++
+	arming := q.settleArming
+	q.settle = time.AfterFunc(SettleDelay, func() { q.settleNow(vm, arming) })
+}
+
+func (q *Memory) stopSettle() {
+	if q.settle != nil {
+		q.settle.Stop()
+		q.settle = nil
+	}
+	q.settleOwed = false
+}
+
+func (q *Memory) settleNow(vm VM, arming uint64) {
+	q.mu.Lock()
+	if q.settleArming != arming || q.vm != vm || q.paused {
+		q.mu.Unlock()
+		return
+	}
+	q.settle = nil
+	q.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), ReclaimBound)
+	defer cancel()
+	r, err := q.call(ctx, vm, agent.ReclaimParams{})
+	switch {
+	case err != nil:
+		if !agent.IsNotImplemented(err) && err != errNoAgent {
+			q.log.Debug("memory: the second reclaim after work ended failed", "err", err)
+		}
+	case r.Compacted || r.ReclaimedBytes > 0:
+		q.log.Info("memory: the guest gave back what the engine freed after work ended", "ms", math.Round(r.DurationMS),
+			"compacted", r.Compacted, "reclaimed_bytes", r.ReclaimedBytes, "left_bytes", r.FileAfterBytes)
+	}
 }
 
 func (q *Memory) armSweep(wait time.Duration) {
@@ -184,6 +233,7 @@ func (q *Memory) ended() {
 		q.timer.Stop()
 		q.timer = nil
 	}
+	q.stopSettle()
 	if q.paused {
 		q.owed = true
 		return
@@ -217,6 +267,13 @@ func (q *Memory) pause(paused bool) {
 		q.arm()
 	}
 	switch {
+	case paused && q.settle != nil:
+		q.settle.Stop()
+		q.settle, q.settleOwed = nil, true
+	case !paused && q.settleOwed:
+		q.armSettle()
+	}
+	switch {
 	case paused && q.sweep != nil:
 		q.sweep.Stop()
 		q.sweep = nil
@@ -240,6 +297,13 @@ func (q *Memory) now(vm VM, arming uint64) {
 	r, err := q.call(ctx, vm, agent.ReclaimParams{})
 	if q.After != nil {
 		q.After()
+	}
+	if err == nil {
+		q.mu.Lock()
+		if q.vm == vm && q.timer == nil && !q.owed {
+			q.armSettle()
+		}
+		q.mu.Unlock()
 	}
 	switch {
 	case err != nil:

@@ -47,7 +47,7 @@ command does not wait for it. It needs fev running and starts nothing.`,
 			return a.emit(r, func(w io.Writer) { reclaimText(w, r) })
 		},
 	}
-	reclaim.Flags().IntVar(&floor, "floor", 0, "leave this much cache, in MiB (default the VM's own, 128)")
+	reclaim.Flags().IntVar(&floor, "floor", 0, "leave this much cache, in MiB (default the VM's own, 16)")
 	cmd.AddCommand(reclaim)
 	return cmd
 }

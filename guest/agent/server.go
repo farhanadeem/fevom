@@ -77,7 +77,7 @@ type Clock interface {
 }
 
 type Memory interface {
-	IdleCache(busy bool) (idle, own, live uint64, err error)
+	IdleCache(busy bool) (idle, own, mapped, live uint64, err error)
 	MemoryPressure() (float64, error)
 	ReclaimIdle(n uint64, busy bool) error
 	CompactMemory() error
@@ -151,8 +151,8 @@ func (Unimplemented) ExecSignal(uint64, int) error      { return ErrNotImplement
 func (Unimplemented) ExecClose(uint64) error            { return ErrNotImplemented }
 func (Unimplemented) WallClock() (int64, error)         { return 0, ErrNotImplemented }
 func (Unimplemented) SetWallClock(int64) error          { return ErrNotImplemented }
-func (Unimplemented) IdleCache(bool) (uint64, uint64, uint64, error) {
-	return 0, 0, 0, ErrNotImplemented
+func (Unimplemented) IdleCache(bool) (uint64, uint64, uint64, uint64, error) {
+	return 0, 0, 0, 0, ErrNotImplemented
 }
 func (Unimplemented) MemoryPressure() (float64, error)   { return 0, ErrNotImplemented }
 func (Unimplemented) ReclaimIdle(uint64, bool) error     { return ErrNotImplemented }

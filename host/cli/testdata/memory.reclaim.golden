@@ -1,5 +1,5 @@
-reclaimed: 742.0 MiB
-idle cache: 128.0 MiB, was 870.0 MiB
-floor: 128 MiB
+reclaimed: 854.0 MiB
+idle cache: 16.0 MiB, was 870.0 MiB
+floor: 16 MiB
 took: 42 ms
 The Mac gets the memory back within seconds.

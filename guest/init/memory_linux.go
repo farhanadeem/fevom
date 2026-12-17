@@ -37,12 +37,12 @@ func othersBut(others []string, dir string) []string {
 	return out
 }
 
-func (s *system) IdleCache(busy bool) (idle, own, live uint64, err error) {
+func (s *system) IdleCache(busy bool) (idle, own, mapped, live uint64, err error) {
 	survey, err := memoryTree(busy).Look()
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
-	return survey.Idle(), survey.Own(), survey.Live, nil
+	return survey.Idle(), survey.Own(), survey.OwnMapped(), survey.Live, nil
 }
 
 func (s *system) MemoryPressure() (float64, error) {

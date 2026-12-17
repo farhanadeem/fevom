@@ -583,7 +583,7 @@ type TimeSet struct {
 	ThresholdMS int     `json:"threshold_ms"`
 }
 
-const DefaultReclaimFloorMiB = 128
+const DefaultReclaimFloorMiB = 16
 
 const ReclaimSlackMiB = 64
 
@@ -608,6 +608,7 @@ type Reclaimed struct {
 	FileAfterBytes  uint64  `json:"file_after_bytes"`
 	ReclaimedBytes  uint64  `json:"reclaimed_bytes"`
 	FloorMiB        int     `json:"floor_mib"`
+	MappedBytes     uint64  `json:"mapped_bytes,omitempty"`
 	Compacted       bool    `json:"compacted,omitempty"`
 	Skipped         string  `json:"skipped,omitempty"`
 	DurationMS      float64 `json:"duration_ms"`

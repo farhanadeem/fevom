@@ -30,19 +30,20 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 	defer s.reclaim.Unlock()
 	start := time.Now()
 	busy := s.ops.busy()
-	idle, own, live, err := s.Sys.IdleCache(busy)
+	idle, own, mapped, live, err := s.Sys.IdleCache(busy)
 	if err != nil {
 		return nil, failed(err)
 	}
 	own = min(own, idle)
 	nobodys := idle - own
-	keep := min(own, floorBytes)
-	r := api.Reclaimed{FileBeforeBytes: idle, FileAfterBytes: idle, FloorMiB: floor}
+	base := max(floorBytes, min(mapped, own))
+	keep := min(own, base)
+	r := api.Reclaimed{FileBeforeBytes: idle, FileAfterBytes: idle, FloorMiB: floor, MappedBytes: min(mapped, own)}
 	done := func() api.Reclaimed {
 		r.DurationMS = math.Round(float64(time.Since(start).Microseconds())/100) / 10
 		return r
 	}
-	atFloor := nobodys < nobodysLeastBytes && own <= floorBytes+api.ReclaimSlackMiB<<20
+	atFloor := nobodys < nobodysLeastBytes && own <= base+api.ReclaimSlackMiB<<20
 	if atFloor && !p.Running {
 		r.Skipped = api.ReclaimSkippedFloor
 		s.compactIfScattered(&r, p)
@@ -63,7 +64,7 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 			s.Log.Logf(logbuf.Warning, "agent: memory reclaim for %q failed: %v", st.client, err)
 			return nil, failed(err)
 		}
-		if left, _, _, err := s.Sys.IdleCache(busy); err == nil {
+		if left, _, _, _, err := s.Sys.IdleCache(busy); err == nil {
 			r.FileAfterBytes = min(left, idle)
 		}
 		r.ReclaimedBytes = r.FileBeforeBytes - r.FileAfterBytes
@@ -87,8 +88,8 @@ func (s *Server) memoryReclaim(st *connState, p api.ReclaimParams) (any, error) 
 			trim = fmt.Sprintf("; trimmed %d MiB of idle running containers' and machines' cache (%d running, %d MiB left that a later trim could take)",
 				r.TrimmedBytes>>20, r.Running, r.ColdBytes>>20)
 		}
-		s.Log.Logf(logbuf.Info, "agent: reclaimed %d MiB of cache for %q in %.0f ms (%d MiB left, %d MiB held by running containers and machines; floor %d MiB)%s",
-			r.ReclaimedBytes>>20, st.client, r.DurationMS, r.FileAfterBytes>>20, live>>20, floor, trim)
+		s.Log.Logf(logbuf.Info, "agent: reclaimed %d MiB of cache for %q in %.0f ms (%d MiB left, %d MiB held by running containers and machines; floor %d MiB, the engine's programs' mapped %d MiB)%s",
+			r.ReclaimedBytes>>20, st.client, r.DurationMS, r.FileAfterBytes>>20, live>>20, floor, r.MappedBytes>>20, trim)
 	}
 	return r, nil
 }

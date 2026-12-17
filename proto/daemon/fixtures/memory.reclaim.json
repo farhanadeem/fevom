@@ -3,9 +3,9 @@
   "params": {},
   "result": {
     "file_before_bytes": 912261120,
-    "file_after_bytes": 134217728,
-    "reclaimed_bytes": 778043392,
-    "floor_mib": 128,
+    "file_after_bytes": 16777216,
+    "reclaimed_bytes": 895483904,
+    "floor_mib": 16,
     "compacted": true,
     "duration_ms": 41.7
   }

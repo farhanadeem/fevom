@@ -37,6 +37,7 @@ func rawWrite(path string, data []byte, _ os.FileMode) error {
 
 type stat struct {
 	active, inactive, slab uint64
+	mapped                 uint64
 	refaults               uint64
 }
 
@@ -62,6 +63,8 @@ func statOf(dir string) (stat, error) {
 			to = &st.inactive
 		case "slab_reclaimable":
 			to = &st.slab
+		case "file_mapped":
+			to = &st.mapped
 		case "workingset_refault_file":
 			to = &st.refaults
 		}
@@ -144,6 +147,7 @@ type Tree struct {
 type place struct {
 	dir    string
 	bytes  uint64
+	mapped uint64
 	shield []string
 }
 
@@ -176,6 +180,14 @@ func (s *Survey) Own() uint64 {
 		n += p.bytes
 	}
 	return min(n, s.Idle())
+}
+
+func (s *Survey) OwnMapped() uint64 {
+	var n uint64
+	for _, p := range s.own {
+		n += p.mapped
+	}
+	return min(n, s.Own())
 }
 
 func (t Tree) Look() (*Survey, error) {
@@ -248,7 +260,7 @@ func (s *Survey) unit(dir string, own, trims bool) uint64 {
 	n := st.cache()
 	switch {
 	case own:
-		s.own = append(s.own, place{dir: dir, bytes: n})
+		s.own = append(s.own, place{dir: dir, bytes: n, mapped: st.mapped})
 	case populated(dir):
 		s.Live += n
 		if trims {
